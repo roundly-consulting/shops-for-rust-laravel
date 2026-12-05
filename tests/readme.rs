@@ -1,62 +1,47 @@
 //! The README's usage example, run as written.
 
-use std::sync::Arc;
+mod common;
 
+use laravel::model::create;
 use laravel::testing::prelude::*;
-use package_template_for_rust_laravel::{
-    PackageTemplateApi, PackageTemplateFake, PackageTemplateServiceProvider, package_template,
-};
-use package_toolkit_for_rust_laravel::locale;
+use money_for_rust_laravel::Money;
+use shops_for_rust_laravel::{Address, Cart, PlaceOrderData, Product, Status, Translations, shops};
 
-fn create() -> Application {
-    testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider).create()
-}
-
-fn create_repeating() -> Application {
-    testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider)
-        .with_envs([("PACKAGE_TEMPLATE_REPEAT", "2")])
-        .create()
-}
-
-#[laravel::test(app = create)]
+#[laravel::test(app = common::create)]
 async fn the_readme_example_works(app: Application) -> laravel::Result<()> {
     let _ = &app;
-    assert_eq!(package_template().await?.greet("Ada").await?, "Hello, Ada!");
+    let product = create!(Product {
+        name: Translations::single("en", "Sparkling Water")
+    })
+    .await?;
+    let variant = product.default_variant().await?.expect("every product has one");
+    let variant = variant.set_price(&Money::of_minor(199, "EUR")?).await?;
 
-    locale::set("sk");
-    assert_eq!(package_template().await?.greet("Ada").await?, "Ahoj, Ada!");
+    let shop = shops().await?;
+    shop.inventory(&variant)
+        .receive(50, None, Some("Opening stock"))
+        .await?;
+
+    let cart = create!(Cart {
+        currency: "EUR".to_owned()
+    })
+    .await?;
+    shop.cart(&cart).add(&variant, 2).await?;
+    let total = shop.cart(&cart).price(None).await?.final_price()?;
+    assert_eq!(total.to_string(), "3.98 EUR");
+
+    let address = Address::new("Ada Lovelace", "1 Analytical Way", "London", "EC1A 1AA", "GB");
+    let order = shop
+        .cart(&cart)
+        .checkout(PlaceOrderData::new().shipping(address))
+        .await?;
+    assert!(cart.items().await?.is_empty());
+    assert_eq!(variant.reload().await?.reserved, 2);
+
+    assert!(shop.order(&order).charge().await?.successful);
+    let order = shop.order(&order).fulfil().await?;
+    assert_eq!(order.status, Status::Fulfilled);
+    let variant = variant.reload().await?;
+    assert_eq!((variant.stock, variant.reserved), (48, 0));
     Ok(())
-}
-
-#[laravel::test(app = create_repeating)]
-async fn the_greeting_repeats_as_configured(app: Application) -> laravel::Result<()> {
-    let _ = &app;
-    assert_eq!(package_template().await?.greet("Ada").await?, "Hello, Ada! Hello, Ada!");
-    Ok(())
-}
-
-#[laravel::test(app = create)]
-async fn the_fake_records_calls(app: Application) -> laravel::Result<()> {
-    let fake = Arc::new(PackageTemplateFake::default());
-    app.swap_as(fake.clone() as Arc<dyn PackageTemplateApi>);
-    fake.assert_nothing_greeted();
-
-    assert_eq!(package_template().await?.greet("Ada").await?, "greeted Ada");
-    fake.assert_greeted("Ada");
-    assert_eq!(fake.greeted(), vec!["Ada".to_owned()]);
-    Ok(())
-}
-
-#[test]
-#[should_panic(expected = "wasn't greeted")]
-fn the_fake_fails_on_a_missing_call() {
-    PackageTemplateFake::default().assert_greeted("Ada");
-}
-
-#[test]
-#[should_panic(expected = "PACKAGE_TEMPLATE_REPEAT")]
-fn an_out_of_range_setting_stops_the_app() {
-    let _ = testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider)
-        .with_envs([("PACKAGE_TEMPLATE_REPEAT", "9")])
-        .create();
 }

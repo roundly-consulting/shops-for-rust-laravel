@@ -1,0 +1,140 @@
+//! The shop the running request, command or scoped block belongs to (the PHP scoped
+//! `CurrentShop`).
+
+use std::sync::{Arc, Mutex, PoisonError};
+
+use laravel::context::Context;
+
+use crate::error::ShopsError;
+use crate::models::Shop;
+
+#[derive(Clone, Debug)]
+enum Binding {
+    Shop(Box<Shop>),
+    Id(i64),
+}
+
+/// The context's slot, memoized once per context (`laravel::once`): a request, a command and each
+/// job are contexts of their own, and the memo is never serialized, so a shop bound in a request
+/// never travels into a job it dispatches (the PHP twin's scoped binding is dropped before each
+/// queued job for the same reason).
+#[derive(Debug, Default)]
+struct Slot(Mutex<Option<Binding>>);
+
+impl Slot {
+    fn read(&self) -> Option<Binding> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn write(&self, binding: Option<Binding>) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = binding;
+    }
+}
+
+async fn slot() -> Option<Arc<Slot>> {
+    Context::current()?;
+    Some(laravel::once(|| async { Arc::new(Slot::default()) }).await)
+}
+
+async fn read() -> Option<Binding> {
+    slot().await?.read()
+}
+
+async fn write(binding: Option<Binding>) {
+    if let Some(slot) = slot().await {
+        slot.write(binding);
+    }
+}
+
+/// The shop new shop-owned records are filed under when they don't name one: their `creating`
+/// hook fills `shop_id` from it. An explicitly set `shop_id` always wins; with nothing bound,
+/// nothing is filled. Bound per request or command (outside an application it is never set).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CurrentShop;
+
+impl CurrentShop {
+    /// Binds `shop` for the rest of the request.
+    pub async fn set(shop: &Shop) {
+        write(Some(Binding::Shop(Box::new(shop.clone())))).await;
+    }
+
+    /// Binds the shop with key `id` for the rest of the request (loaded on the first
+    /// [`get`](Self::get)).
+    pub async fn set_id(id: i64) {
+        write(Some(Binding::Id(id))).await;
+    }
+
+    /// The bound shop, if any (a shop bound by id is loaded once).
+    ///
+    /// # Errors
+    ///
+    /// A database error loading a shop bound by id.
+    pub async fn get() -> Result<Option<Shop>, ShopsError> {
+        match read().await {
+            None => Ok(None),
+            Some(Binding::Shop(shop)) => Ok(Some(*shop)),
+            Some(Binding::Id(id)) => {
+                let shop = Shop::query().filter(Shop::id.eq(id)).first().await?;
+                if let Some(shop) = &shop
+                    && matches!(read().await, Some(Binding::Id(bound)) if bound == id)
+                {
+                    write(Some(Binding::Shop(Box::new(shop.clone())))).await;
+                }
+                Ok(shop)
+            }
+        }
+    }
+
+    /// The bound shop's key, if any.
+    pub async fn id() -> Option<i64> {
+        match read().await? {
+            Binding::Shop(shop) => Some(shop.id),
+            Binding::Id(id) => Some(id),
+        }
+    }
+
+    /// Unbinds the shop.
+    pub async fn forget() {
+        write(None).await;
+    }
+
+    /// Runs `future` with `shop` bound, then restores the previous binding (also when the future
+    /// fails or is dropped).
+    pub async fn run<F: Future>(shop: &Shop, future: F) -> F::Output {
+        Self::scoped(Binding::Shop(Box::new(shop.clone())), future).await
+    }
+
+    /// Like [`run`](Self::run), with the shop given by key.
+    pub async fn run_id<F: Future>(id: i64, future: F) -> F::Output {
+        Self::scoped(Binding::Id(id), future).await
+    }
+
+    async fn scoped<F: Future>(binding: Binding, future: F) -> F::Output {
+        struct Restore(Arc<Slot>, Option<Binding>);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                self.0.write(self.1.take());
+            }
+        }
+
+        let Some(slot) = slot().await else {
+            return future.await;
+        };
+        let _restore = Restore(slot.clone(), slot.read());
+        slot.write(Some(binding));
+        future.await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn it_is_inert_outside_an_application() {
+        CurrentShop::set_id(5).await;
+        assert_eq!(CurrentShop::id().await, None);
+        CurrentShop::forget().await;
+        assert_eq!(CurrentShop::run_id(5, async { CurrentShop::id().await }).await, None);
+    }
+}
