@@ -140,5 +140,6 @@ jobs:
         with: { workspaces: "${{ github.event.repository.name }}" }
       # Root: the test runner creates a database per test.
       - working-directory: ${{ github.event.repository.name }}
-        env: { DB_CONNECTION: mysql, DATABASE_URL: "mysql://root:secret@127.0.0.1:3306/testing" }
+        # No debug info: with the mysql driver the test binaries fill the runner's disk.
+        env: { DB_CONNECTION: mysql, DATABASE_URL: "mysql://root:secret@127.0.0.1:3306/testing", CARGO_PROFILE_DEV_DEBUG: "0" }
         run: cargo test --workspace --features mysql --no-fail-fast
