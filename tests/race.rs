@@ -128,13 +128,14 @@ async fn concurrent_restocks_and_sales_are_never_lost(app: Application) -> larav
                 let variant = variant.clone();
                 async move {
                     let api = shops().await?;
-                    let row = api.inventory(&variant).adjust(delta, Some(reason), None, None).await;
-                    match row {
-                        // A sale that came before any restock is refused, and retried.
-                        Err(ShopsError::InsufficientStock { .. }) => {
-                            Err(ShopsError::Framework(laravel::Error::msg("wait")))
+                    loop {
+                        match api.inventory(&variant).adjust(delta, Some(reason), None, None).await {
+                            // A sale that came before any restock is refused, and retried (any engine).
+                            Err(ShopsError::InsufficientStock { .. }) => {
+                                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                            }
+                            other => return other,
                         }
-                        other => other,
                     }
                 }
             })
