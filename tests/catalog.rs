@@ -247,6 +247,32 @@ async fn the_current_shop_fills_new_rows(app: Application) -> laravel::Result<()
     Ok(())
 }
 
+#[laravel::test(app = common::create)]
+async fn the_api_handle_binds_the_current_shop(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let current = shops_for_rust_laravel::shops().await?.current();
+    let shop = Shop::factory().create().await?;
+    let other = Shop::factory().create().await?;
+
+    current.set(&shop).await;
+    assert_eq!(current.id().await, Some(shop.id));
+    assert_eq!(CurrentShop::id().await, Some(shop.id), "one binding, two spellings");
+    assert_eq!(
+        current.run_id(other.id, async { current.id().await }).await,
+        Some(other.id)
+    );
+    assert_eq!(
+        current.run(&other, async { CurrentShop::id().await }).await,
+        Some(other.id)
+    );
+    current.forget().await;
+    current.set_id(other.id).await;
+    assert_eq!(current.get().await?.map(|found| found.id), Some(other.id));
+    current.forget().await;
+    assert!(current.get().await?.is_none());
+    Ok(())
+}
+
 #[tokio::test]
 async fn the_current_shop_is_empty_outside_an_application() {
     assert!(CurrentShop::id().await.is_none());

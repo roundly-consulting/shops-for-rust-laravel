@@ -3,7 +3,7 @@ use package_toolkit_for_rust_laravel::async_trait;
 use package_toolkit_for_rust_laravel::reference::ModelRef;
 
 use crate::address::{Address, AddressBook};
-use crate::current_shop::CurrentShop;
+use crate::current_shop::CurrentShopHandle;
 use crate::data::PlaceOrderData;
 use crate::discounts::DiscountResult;
 use crate::enums::{Status, StockReason};
@@ -18,7 +18,7 @@ use crate::payments::PaymentResult;
 /// The scoped areas are handles on `dyn ShopsApi`: `cart(..)` ([`CartHandle`](crate::CartHandle)),
 /// `order(..)` ([`OrderHandle`](crate::OrderHandle)), `inventory(..)`
 /// ([`InventoryHandle`](crate::InventoryHandle)), `coupons()` ([`CouponsHandle`](crate::CouponsHandle)),
-/// `current()` ([`CurrentShop`](crate::CurrentShop)) and `addresses()`
+/// `current()` ([`CurrentShopHandle`](crate::CurrentShopHandle)) and `addresses()`
 /// ([`AddressBook`](crate::AddressBook)). Every state change a handle (or a model method such as
 /// `cart.add(..)` / `order.mark_paid()`) makes goes through one of the operations below, so the
 /// fake records it.
@@ -80,8 +80,8 @@ pub trait ShopsApi: Send + Sync {
 impl dyn ShopsApi {
     /// The shop the current request, job or scoped block belongs to.
     #[must_use]
-    pub fn current(&self) -> CurrentShop {
-        CurrentShop
+    pub fn current(&self) -> CurrentShopHandle {
+        CurrentShopHandle
     }
 
     /// A customer's saved addresses, mapped to order address snapshots.

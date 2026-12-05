@@ -126,6 +126,52 @@ impl CurrentShop {
     }
 }
 
+/// [`CurrentShop`] as a value, for `shops().await?.current()` (the PHP `Shops::current()`): the
+/// same binding, through `&self` methods.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CurrentShopHandle;
+
+impl CurrentShopHandle {
+    /// Binds `shop` for the rest of the request ([`CurrentShop::set`]).
+    pub async fn set(&self, shop: &Shop) {
+        CurrentShop::set(shop).await;
+    }
+
+    /// Binds the shop with key `id` ([`CurrentShop::set_id`]).
+    pub async fn set_id(&self, id: i64) {
+        CurrentShop::set_id(id).await;
+    }
+
+    /// The bound shop, if any ([`CurrentShop::get`]).
+    ///
+    /// # Errors
+    ///
+    /// A database error loading a shop bound by id.
+    pub async fn get(&self) -> Result<Option<Shop>, ShopsError> {
+        CurrentShop::get().await
+    }
+
+    /// The bound shop's key, if any.
+    pub async fn id(&self) -> Option<i64> {
+        CurrentShop::id().await
+    }
+
+    /// Unbinds the shop.
+    pub async fn forget(&self) {
+        CurrentShop::forget().await;
+    }
+
+    /// Runs `future` with `shop` bound ([`CurrentShop::run`]).
+    pub async fn run<F: Future>(&self, shop: &Shop, future: F) -> F::Output {
+        CurrentShop::run(shop, future).await
+    }
+
+    /// Runs `future` with the shop with key `id` bound ([`CurrentShop::run_id`]).
+    pub async fn run_id<F: Future>(&self, id: i64, future: F) -> F::Output {
+        CurrentShop::run_id(id, future).await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
