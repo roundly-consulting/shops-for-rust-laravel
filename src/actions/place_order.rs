@@ -2,7 +2,7 @@ use coupons_for_rust_laravel::coupons;
 use laravel::model::{create, update};
 use money_for_rust_laravel::{Money, MoneyColumns};
 
-use crate::actions::{AddOrderItem, ClearCart, ReserveStock, transaction};
+use crate::actions::{AddOrderItem, ClearCart, ReserveStock, fire, lock_variants, transaction};
 use crate::data::PlaceOrderData;
 use crate::enums::Status;
 use crate::error::ShopsError;
@@ -14,9 +14,10 @@ const NUMBER_ATTEMPTS: u32 = 5;
 
 /// Turns a cart into a placed order in one transaction: the order takes the cart's currency,
 /// each cart line becomes an order line at the name, SKU, price and tax class the cart
-/// snapshotted, stock is reserved, the buyer (the given customer, else the cart's owner) is
+/// snapshotted, stock is reserved (the variants locked in key order first), the buyer (the given customer, else the cart's owner) is
 /// linked, a coupon is redeemed and its discount snapshotted, the shipping is quoted (or taken
-/// as chosen) and snapshotted, the cart is cleared and [`OrderPlaced`] fires once it commits.
+/// as chosen) and snapshotted, the cart is cleared and [`OrderPlaced`] fires once it commits (a
+/// failing listener is reported, never returned: the order is placed).
 /// An oversell rolls everything back and leaves the cart as it was.
 ///
 /// The cart row is locked for the whole checkout and its lines are read under that lock, so a
@@ -38,7 +39,7 @@ impl PlaceOrder {
     /// [`ShopsError::CheckoutRefused`] for an empty cart (also a double submit's second call), a
     /// line whose variant was deleted, or a negative shipping cost;
     /// [`ShopsError::InsufficientStock`] when a line would oversell; a money error for a shipping
-    /// cost in another currency. Nothing is written then.
+    /// cost or a discount in another currency. Nothing is written then.
     pub async fn execute(&self, cart: &Cart, data: PlaceOrderData) -> Result<Order, ShopsError> {
         Box::pin(transaction(async || {
             // One checkout per cart at a time: a double submit's second checkout waits here, then
@@ -57,6 +58,10 @@ impl PlaceOrder {
             if lines.is_empty() {
                 return Err(ShopsError::empty_cart(cart.id));
             }
+            // The variants before any write that references them: a line's foreign key takes a
+            // shared lock on its variant, and two checkouts that each held one while waiting for
+            // the other's update lock would deadlock. Key order, as every stock move takes them.
+            lock_variants(lines.iter().filter_map(|line| line.product_variant_id)).await?;
             let mut variants = Vec::with_capacity(lines.len());
             for line in &lines {
                 match line.variant().await? {
@@ -80,7 +85,7 @@ impl PlaceOrder {
             ClearCart::new().execute(cart).await?;
             // Read back so listeners see the snapshots as stored.
             let order = order.reload().await?;
-            OrderPlaced { order: order.clone() }.dispatch().await?;
+            fire(OrderPlaced { order: order.clone() }).await?;
             Ok(order)
         }))
         .await
@@ -140,12 +145,14 @@ async fn redeem_coupon(order: Order, code: Option<&str>) -> Result<Order, ShopsE
         .await?
         .resolve(code, &price)
         .await?;
+    // The discount column shares the order's currency: a host resolver's amount in another
+    // currency is refused (the PHP cast throws), never stored as order-currency units.
+    let discount_minor = MoneyColumns::write_in("discount", &discount.discount, &order.money_currency()?)?;
     match coupon.redeem_by(redeemer, price).await {
         Ok(_) => {}
         Err(error) if error.is_not_redeemable() => return Ok(order),
         Err(error) => return Err(error.into()),
     }
-    let (discount_minor, _) = MoneyColumns::write("discount", &discount.discount)?;
     let mut saved = order;
     update!(saved {
         coupon_id: Some(coupon.id),

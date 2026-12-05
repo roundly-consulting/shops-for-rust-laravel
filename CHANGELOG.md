@@ -23,3 +23,19 @@ All notable changes to `shops-for-rust-laravel` are documented in this file. The
 - The `shops()` helper, `ShopsManager`, the cart / order / inventory / coupons handles, the
   recording `ShopsFake`, factories for every model, and golden tests against the PHP twin's
   schema, pricing and scenario fixtures.
+- `ProductFactory::with_price` / `with_variant`, and `CurrentShopHandle` (what `shops().current()`
+  returns) with `&self` methods.
+
+### Fixed
+
+- MySQL: concurrent checkouts no longer fail with a duplicate order number (the number generator
+  also reads the committed orders beside the transaction).
+- Checkout, cancel and fulfilment lock their variants in key order before any line references
+  them, so orders with the same variants in opposite order no longer deadlock.
+- A charge is recorded (`charged_at`, `payment_reference`) before the move to Paid; a failed
+  settlement keeps the record and a retry settles without charging the gateway again.
+- A failing listener no longer turns a committed checkout, stock move or status change into an
+  error, and the refund's store credit is granted inside the refund's own transaction.
+- Store credit applies only to a New or InProgress order of a creditable buyer; a checkout
+  discount in another currency is refused; stock stays within the 32-bit columns; host writes of
+  a line quantity are checked; `"05"`-style keys are refused; verified purchases take one query.

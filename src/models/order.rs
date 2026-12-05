@@ -82,6 +82,11 @@ pub struct Order {
     pub canceled_at: Option<Timestamp>,
     /// Entered `Refunded`.
     pub refunded_at: Option<Timestamp>,
+    /// When the gateway took the money (set before the move to `Paid`; a retried charge of an
+    /// order that has it settles without charging again).
+    pub charged_at: Option<Timestamp>,
+    /// The gateway's reference for that charge, if it gave one.
+    pub payment_reference: Option<String>,
     /// A note.
     pub note: Option<String>,
     /// Created.

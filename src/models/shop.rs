@@ -11,7 +11,9 @@ use crate::translations::Translations;
 
 /// The tenant every shop-owned record (products, categories, carts, orders, order lines, tax
 /// rates) belongs to through its `shop_id`: a translatable name, one unique slug per locale (the
-/// route key) and an optional currency.
+/// route key) and an optional currency. Products, categories, carts, orders and order lines take
+/// a missing `shop_id` from the [`CurrentShop`](crate::CurrentShop); a tax rate never does, so
+/// create it with its `shop_id` (as in the PHP twin).
 ///
 /// Soft-deleted like the PHP twin's; Laravel Rust has no global scopes, so filter
 /// [`Shop::kept`] in your own queries.

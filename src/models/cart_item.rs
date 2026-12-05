@@ -1,5 +1,5 @@
 use laravel::db::{Condition, col};
-use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::numeric::Decimal;
 use laravel::time::Timestamp;
 use money_for_rust_laravel::Money;
@@ -10,8 +10,10 @@ use crate::models::{Cart, ProductVariant};
 /// A cart line: the variant and the snapshot taken when it was added (name, SKU, price, tax
 /// class), so a later catalog change never re-prices the cart.
 ///
-/// Soft-deleted like the PHP twin's; filter [`CartItem::kept`] in your own queries.
-#[model(morph = "cart_item")]
+/// Soft-deleted like the PHP twin's; filter [`CartItem::kept`] in your own queries. Every write
+/// of `quantity`, a host's own `create!` / `update!` included, must be a line quantity (1 to
+/// 32767), as PHP's `HasQuantity` mutator guards it.
+#[model(morph = "cart_item", hooks)]
 pub struct CartItem {
     /// The key.
     pub id: i64,
@@ -45,6 +47,28 @@ pub struct CartItem {
     #[belongs_to(foreign_key = "cart_id")]
     #[serde(skip)]
     pub parent: BelongsTo<Cart>,
+}
+
+impl Hooks for CartItem {
+    #[allow(clippy::unused_async_trait_impl)] // The trait is async; the hook does no I/O.
+    async fn creating(draft: &mut Draft<Self>) -> laravel::Result<()> {
+        guard_quantity(draft.get(Self::quantity).copied())
+    }
+
+    #[allow(clippy::unused_async_trait_impl)] // The trait is async; the hook does no I/O.
+    async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
+        guard_quantity(changes.has(Self::quantity).then_some(self.quantity))
+    }
+}
+
+/// Refuses a written quantity outside a line's range ([`crate::quantity::assert_valid`]).
+pub(crate) fn guard_quantity(quantity: Option<i64>) -> laravel::Result<()> {
+    match quantity {
+        Some(quantity) => crate::quantity::assert_valid(quantity)
+            .map(|_| ())
+            .map_err(crate::error::framework),
+        None => Ok(()),
+    }
 }
 
 impl CartItem {

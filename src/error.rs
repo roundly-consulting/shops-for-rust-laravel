@@ -92,6 +92,18 @@ pub enum ShopsError {
         order_currency: String,
     },
 
+    /// Store credit asked for an order whose buyer can't hold it: its model was not registered
+    /// with `ShopsServiceProvider::creditable::<M>()` (nothing could hand the credit back on a
+    /// cancel). PHP enforces it with the `Creditable` type.
+    #[error("The buyer [{}#{}] of order {number} cannot hold store credit: register its model with `creditable::<M>()`.", .customer.kind, .customer.id)]
+    #[status(422)]
+    StoreCreditNotCreditable {
+        /// The order number.
+        number: String,
+        /// The buyer.
+        customer: ModelRef,
+    },
+
     /// A row the call needs is gone.
     #[error("No [{model}] with key [{key}].")]
     #[status(404)]
@@ -157,6 +169,22 @@ impl ShopsError {
             "negative (it removes stock)"
         };
         Self::InvalidQuantity(format!("A {reason} stock adjustment must be {expected}, got {delta}."))
+    }
+
+    pub(crate) fn delta_out_of_range(delta: i64) -> Self {
+        Self::InvalidQuantity(format!(
+            "A stock adjustment must be between {} and {}, got {delta}.",
+            i32::MIN,
+            i32::MAX
+        ))
+    }
+
+    pub(crate) fn stock_out_of_range(what: &str, sku: &str, value: i128) -> Self {
+        Self::InvalidQuantity(format!(
+            "{what} for variant [{sku}] must stay between {} and {}, got {value}.",
+            i32::MIN,
+            i32::MAX
+        ))
     }
 
     pub(crate) fn foreign_line(line: i64, cart: i64) -> Self {

@@ -1,6 +1,6 @@
 use laravel::model::update;
 
-use crate::actions::{ReleaseStock, RestoreStoreCredit, lock_order, transaction};
+use crate::actions::{GrantStoreCreditOnRefund, ReleaseStock, RestoreStoreCredit, fire, lock_order, transaction};
 use crate::enums::Status;
 use crate::error::ShopsError;
 use crate::events::{OrderCanceled, OrderFulfilled, OrderPaid, OrderRefunded, OrderStatusChanged};
@@ -9,8 +9,10 @@ use crate::models::{Order, now};
 /// Moves an order to a new status: checks the transition map against the status read under the
 /// order's row lock (so two requests never both make the same move), stamps the status's
 /// timestamp, settles stock (cancel and a paid-but-unfulfilled refund release it, fulfil sells
-/// it), hands applied store credit back on cancel, and fires [`OrderStatusChanged`] plus the
-/// status's own event once it commits. A move that fails changes nothing.
+/// it), hands applied store credit back on cancel, grants a refund's store credit (with
+/// `SHOPS_REFUND_TO_STORE_CREDIT`) in the same transaction, and fires [`OrderStatusChanged`] plus
+/// the status's own event once it commits. A move that fails changes nothing; a failing listener
+/// is reported, never returned (the move happened), and the events after it still fire.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct TransitionOrderStatus;
 
@@ -90,21 +92,25 @@ impl TransitionOrderStatus {
                 RestoreStoreCredit::new().execute(&saved).await?;
                 saved = saved.reload().await?;
             }
+            if to == Status::Refunded {
+                // The refund's store credit is the package's own write: it commits with the
+                // refund or not at all, so a failure leaves the order refundable again.
+                GrantStoreCreditOnRefund::new().execute(&saved).await?;
+            }
             Ok((saved, from))
         }))
         .await?;
-        OrderStatusChanged {
+        fire(OrderStatusChanged {
             order: saved.clone(),
             from,
             to,
-        }
-        .dispatch()
+        })
         .await?;
         match to {
-            Status::Paid => OrderPaid { order: saved.clone() }.dispatch().await?,
-            Status::Fulfilled => OrderFulfilled { order: saved.clone() }.dispatch().await?,
-            Status::Canceled => OrderCanceled { order: saved.clone() }.dispatch().await?,
-            Status::Refunded => OrderRefunded { order: saved.clone() }.dispatch().await?,
+            Status::Paid => fire(OrderPaid { order: saved.clone() }).await?,
+            Status::Fulfilled => fire(OrderFulfilled { order: saved.clone() }).await?,
+            Status::Canceled => fire(OrderCanceled { order: saved.clone() }).await?,
+            Status::Refunded => fire(OrderRefunded { order: saved.clone() }).await?,
             Status::New | Status::InProgress => {}
         }
         Ok(saved)

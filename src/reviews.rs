@@ -36,21 +36,14 @@ pub struct DatabaseVerifiedPurchaseResolver;
 #[async_trait]
 impl VerifiedPurchaseResolver for DatabaseVerifiedPurchaseResolver {
     async fn verified(&self, author: &ModelRef, product: &Product) -> Result<bool, ShopsError> {
-        let orders: Vec<i64> = Order::query()
-            .filter(
-                Order::for_customer(author)
-                    & Order::kept()
-                    & col("paid_at").is_not_null()
-                    & col("fulfilled_at").is_not_null(),
-            )
-            .get()
-            .await?
-            .into_iter()
-            .map(|order| order.id)
-            .collect();
-        if orders.is_empty() {
-            return Ok(false);
-        }
+        // One EXISTS query with the author's paid and fulfilled orders as a subquery (the PHP
+        // `whereHas`): no order is loaded, and no id list grows with the author's history.
+        let orders = laravel::db::table("orders").select(["orders.id"]).filter(
+            Order::for_customer(author)
+                & Order::kept()
+                & col("orders.paid_at").is_not_null()
+                & col("orders.fulfilled_at").is_not_null(),
+        );
         Ok(OrderItem::query()
             .filter(OrderItem::product_id.eq(Some(product.id)) & OrderItem::order_id.is_in(orders) & OrderItem::kept())
             .exists()

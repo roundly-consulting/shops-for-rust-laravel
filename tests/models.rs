@@ -180,13 +180,23 @@ async fn host_keys_must_be_integers(app: Application) -> laravel::Result<()> {
     let _ = &app;
     let mug = common::variant("MUG", 500, 5).await?;
     let api = shops().await?;
-    // A numeric string key ("05") is the integer 5.
-    let padded = ModelRef::new("order", RefKey::String("05".to_owned()));
+    // A canonical numeric string key ("5") is the integer 5.
+    let numeric = ModelRef::new("order", RefKey::String("5".to_owned()));
     let row = api
         .inventory(&mug)
-        .adjust(1, Some(StockReason::Manual), Some(&padded), None)
+        .adjust(1, Some(StockReason::Manual), Some(&numeric), None)
         .await?;
     assert_eq!(row.reference_id, Some(5));
+    // A non-canonical one ("05", " 5", "+5") would alias key 5: refused.
+    for alias in ["05", " 5", "+5", "5 "] {
+        let padded = ModelRef::new("order", RefKey::String(alias.to_owned()));
+        let error = api
+            .inventory(&mug)
+            .adjust(1, Some(StockReason::Manual), Some(&padded), None)
+            .await
+            .expect_err("refused");
+        assert!(matches!(error, ShopsError::UnsupportedKey(_)), "{alias}");
+    }
     let text = ModelRef::new("order", RefKey::String("abc".to_owned()));
     let error = api
         .inventory(&mug)
@@ -200,5 +210,30 @@ async fn host_keys_must_be_integers(app: Application) -> laravel::Result<()> {
     );
     let cart = Cart::factory().create().await?;
     assert!(cart.set_owner(&text).await.is_err());
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn product_factory_prices_or_replaces_the_default_variant(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let priced = Product::factory().with_price(1250, "USD").create().await?;
+    let variants = priced.variants().await?;
+    assert_eq!(variants.len(), 1);
+    assert_eq!(variants[0].price()?, Money::of_minor(1250, "USD")?);
+
+    let replaced = Product::factory()
+        .with_variant(ProductVariant::factory().with_eur_price(700).with_stock(3))
+        .create()
+        .await?;
+    let variants = replaced.variants().await?;
+    assert_eq!(variants.len(), 1, "the default variant is replaced");
+    assert_eq!((variants[0].price()?, variants[0].stock), (eur(700), 3));
+    assert_eq!(
+        Product::query().count().await?,
+        2,
+        "the variant joins the product, never a new one"
+    );
+
+    assert!(Product::factory().with_price(100, "XXX").create().await.is_err());
     Ok(())
 }

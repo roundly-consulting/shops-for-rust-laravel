@@ -1,5 +1,5 @@
 use laravel::db::{Condition, col};
-use laravel::model::{BelongsTo, Draft, Faker, Hooks, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::numeric::Decimal;
 use laravel::time::Timestamp;
 use money_for_rust_laravel::Money;
@@ -10,7 +10,8 @@ use crate::models::{Order, ProductVariant};
 /// An order line (`order_items`, the PHP `Item`): the cart line's snapshot, plus the tax rate and
 /// label it was taxed at when the order was placed.
 ///
-/// Soft-deleted like the PHP twin's; filter [`OrderItem::kept`] in your own queries.
+/// Soft-deleted like the PHP twin's; filter [`OrderItem::kept`] in your own queries. Every write
+/// of `quantity` must be a line quantity (1 to 32767), as on [`CartItem`](crate::CartItem).
 #[model(table = "order_items", morph = "order_item", hooks)]
 pub struct OrderItem {
     /// The key.
@@ -57,6 +58,7 @@ pub struct OrderItem {
 
 impl Hooks for OrderItem {
     async fn creating(draft: &mut Draft<Self>) -> laravel::Result<()> {
+        super::cart_item::guard_quantity(draft.get(Self::quantity).copied())?;
         // A line belongs to its order's shop; a bound shop only fills an order without one.
         if draft.get(Self::shop_id).copied().flatten().is_none()
             && let Some(order_id) = draft.get(Self::order_id).copied()
@@ -67,6 +69,11 @@ impl Hooks for OrderItem {
         }
         super::fill_shop(draft, Self::shop_id).await;
         Ok(())
+    }
+
+    #[allow(clippy::unused_async_trait_impl)] // The trait is async; the hook does no I/O.
+    async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
+        super::cart_item::guard_quantity(changes.has(Self::quantity).then_some(self.quantity))
     }
 }
 

@@ -9,9 +9,11 @@ use reviews_for_rust_laravel::{HasReviews, PendingReview};
 use sluggable_for_rust_laravel::{ModelSlugs, SlugDefinition, SlugOptions, Sluggable};
 
 use crate::config::ShopsConfig;
-use crate::error::ShopsError;
+use crate::error::{ShopsError, framework};
 use crate::media;
-use crate::models::{Category, CategoryProduct, ProductOption, ProductVariant, Shop, now, translate};
+use crate::models::{
+    Category, CategoryProduct, ProductOption, ProductVariant, ProductVariantFactory, Shop, now, translate,
+};
 use crate::translations::Translations;
 
 /// A catalog product: a translatable name and description, one slug per locale unique within its
@@ -487,9 +489,9 @@ pub(crate) async fn shop_of(id: Option<i64>) -> Result<Option<Shop>, ShopsError>
 }
 
 /// Builds products: a three-word name and a sentence, sometimes published; states
-/// [`published`](Self::published) and [`unpublished`](Self::unpublished). The default variant
-/// comes from the `created` listener; set its price with
-/// [`ProductVariant::set_price`](crate::ProductVariant::set_price).
+/// [`published`](Self::published), [`unpublished`](Self::unpublished),
+/// [`for_shop`](Self::for_shop), [`with_price`](Self::with_price) and
+/// [`with_variant`](Self::with_variant). The default variant comes from the `created` listener.
 #[factory(Product)]
 pub struct ProductFactory;
 
@@ -516,5 +518,38 @@ impl ProductFactory {
     #[must_use]
     pub fn for_shop(self, shop: i64) -> Self {
         self.state(move |product, _| product.shop_id(Some(shop)))
+    }
+
+    /// The default variant priced at `minor` units of `currency` (`"EUR"`, `"USD"`, …). An
+    /// unknown currency or a price the money columns refuse fails the create.
+    #[must_use]
+    pub fn with_price(self, minor: i64, currency: &str) -> Self {
+        let currency = currency.to_owned();
+        self.after_creating(move |product| {
+            let currency = currency.clone();
+            async move {
+                let price = Money::of_minor(minor, currency.as_str()).map_err(|e| framework(ShopsError::from(e)))?;
+                if let Some(variant) = product.default_variant().await.map_err(framework)? {
+                    variant.set_price(&price).await.map_err(framework)?;
+                }
+                Ok(())
+            }
+        })
+    }
+
+    /// The product's only variant built by `variant` (the default variant is removed first).
+    #[must_use]
+    pub fn with_variant(self, variant: ProductVariantFactory) -> Self {
+        self.after_creating(move |product| {
+            let variant = variant.clone();
+            async move {
+                ProductVariant::query()
+                    .filter(ProductVariant::product_id.eq(product.id))
+                    .delete()
+                    .await?;
+                variant.for_(ProductVariant::parent, product).create().await?;
+                Ok(())
+            }
+        })
     }
 }

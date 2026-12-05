@@ -4,8 +4,13 @@
 
 mod common;
 
+use laravel::db;
+use laravel::model::create;
 use laravel::testing::prelude::*;
-use shops_for_rust_laravel::{Order, PlaceOrderData, ProductVariant, ShopsError, StockReason, shops};
+use shops_for_rust_laravel::{
+    DefaultNumberGenerator, NumberGenerator, Order, PendingOrder, PlaceOrderData, Product, ProductVariant, Shop,
+    ShopsError, StockReason, Translations, shops,
+};
 
 /// A real database the tasks share (no per-test transaction): a file on SQLite, a database of
 /// its own on PostgreSQL.
@@ -32,7 +37,24 @@ fn create_restocks() -> Application {
     create_shared("restocks")
 }
 
-/// Retries while SQLite is too busy to take the write.
+fn create_numbers() -> Application {
+    create_shared("numbers")
+}
+
+fn create_snapshot() -> Application {
+    create_shared("snapshot")
+}
+
+fn create_pairs() -> Application {
+    create_shared("pairs")
+}
+
+fn create_slugs() -> Application {
+    create_shared("slugs")
+}
+
+/// Retries while SQLite is too busy to take the write (one writer at a time). PostgreSQL and
+/// MySQL never retry: an error there is a failure.
 async fn retried<T, F, Fut>(work: F) -> Result<T, ShopsError>
 where
     F: Fn() -> Fut,
@@ -42,7 +64,7 @@ where
     loop {
         attempts += 1;
         match work().await {
-            Err(ShopsError::Framework(_)) if attempts < 200 => {
+            Err(ShopsError::Framework(_)) if common::on_sqlite() && attempts < 200 => {
                 tokio::time::sleep(std::time::Duration::from_millis(5)).await;
             }
             outcome => return outcome,
@@ -124,5 +146,136 @@ async fn concurrent_restocks_and_sales_are_never_lost(app: Application) -> larav
     }
     // Five restocks of three, five sales of one.
     assert_eq!(mug.reload().await?.stock, 10);
+    Ok(())
+}
+
+/// MySQL's REPEATABLE READ: a checkout whose snapshot predates another checkout's commit must
+/// still see the number that one took, instead of failing on the unique index five times.
+#[laravel::test(app = create_snapshot)]
+async fn a_number_a_committed_checkout_took_is_skipped(app: Application) -> laravel::Result<()> {
+    if common::on_sqlite() {
+        // One writer at a time: no snapshot can miss a committed number.
+        return Ok(());
+    }
+    app.command("migrate:fresh --force").await.assert_successful();
+    let mug = common::variant("MUG", 500, 5).await?;
+    let cart = common::cart().await?;
+    shops().await?.cart(&cart).add(&mug, 1).await?;
+
+    let (taken, order) = db::transaction(async |_tx| {
+        // The snapshot starts with this read.
+        Order::query().count().await?;
+        let taken = DefaultNumberGenerator.generate(&PendingOrder::default()).await?;
+        // Another checkout takes that number and commits.
+        let now = laravel::now().timestamp();
+        db::default_connection()?
+            .outside_transaction()
+            .table("orders")
+            .insert(db::values! {
+                number: taken.clone(),
+                status: "New",
+                currency: "EUR",
+                price_type: "gross",
+                free_shipping: false,
+                created_at: now,
+                updated_at: now,
+            })
+            .await?;
+        let order = shops().await?.cart(&cart).checkout(PlaceOrderData::new()).await?;
+        Ok((taken, order))
+    })
+    .await?;
+    assert_ne!(order.number, taken);
+    assert_eq!(Order::query().count().await?, 2);
+    Ok(())
+}
+
+/// Two checkouts at once: two numbers, no error (no retry hides one here).
+#[laravel::test(app = create_numbers)]
+async fn two_concurrent_checkouts_get_two_numbers(app: Application) -> laravel::Result<()> {
+    if common::on_sqlite() {
+        return Ok(());
+    }
+    app.command("migrate:fresh --force").await.assert_successful();
+    for _ in 0..5 {
+        let mug = common::variant("MUG", 500, 10).await?;
+        let mut tasks = Vec::new();
+        for _ in 0..2 {
+            let cart = common::cart().await?;
+            shops().await?.cart(&cart).add(&mug, 1).await?;
+            tasks.push(laravel::task::spawn(async move {
+                shops().await?.cart(&cart).checkout(PlaceOrderData::new()).await
+            }));
+        }
+        let mut numbers = Vec::new();
+        for task in tasks {
+            numbers.push(task.await??.number);
+        }
+        numbers.dedup();
+        assert_eq!(numbers.len(), 2, "two numbers");
+    }
+    Ok(())
+}
+
+/// Two checkouts holding the same two variants in opposite line order: the variant rows are
+/// locked in key order, so neither deadlocks.
+#[laravel::test(app = create_pairs)]
+async fn opposite_line_orders_never_deadlock(app: Application) -> laravel::Result<()> {
+    if common::on_sqlite() {
+        return Ok(());
+    }
+    app.command("migrate:fresh --force").await.assert_successful();
+    let mug = common::variant("MUG", 500, 100).await?;
+    let cup = common::variant("CUP", 300, 100).await?;
+    for _ in 0..10 {
+        let mut tasks = Vec::new();
+        for (first, second) in [(&mug, &cup), (&cup, &mug)] {
+            let cart = common::cart().await?;
+            shops().await?.cart(&cart).add(first, 1).await?;
+            shops().await?.cart(&cart).add(second, 1).await?;
+            tasks.push(laravel::task::spawn(async move {
+                let api = shops().await?;
+                let order = api.cart(&cart).checkout(PlaceOrderData::new()).await?;
+                api.order(&order).cancel().await
+            }));
+        }
+        for task in tasks {
+            task.await??;
+        }
+    }
+    let (mug, cup) = (mug.reload().await?, cup.reload().await?);
+    assert_eq!((mug.stock, mug.reserved, cup.stock, cup.reserved), (100, 0, 100, 0));
+    Ok(())
+}
+
+/// Two products created at once with one name in one shop: the documented
+/// `sluggable_for_rust_laravel::retrying` wrapper gives the second `…-2`.
+#[laravel::test(app = create_slugs)]
+async fn concurrent_products_with_one_name_both_get_a_slug(app: Application) -> laravel::Result<()> {
+    if common::on_sqlite() {
+        return Ok(());
+    }
+    app.command("migrate:fresh --force").await.assert_successful();
+    let shop = Shop::factory().create().await?;
+    let mut tasks = Vec::new();
+    for _ in 0..2 {
+        let shop_id = shop.id;
+        tasks.push(laravel::task::spawn(async move {
+            sluggable_for_rust_laravel::retrying::<Product, _, _, _>(|| async {
+                create!(Product {
+                    shop_id: Some(shop_id),
+                    name: Translations::single("en", "Blue Mug")
+                })
+                .await
+            })
+            .await
+        }));
+    }
+    let mut slugs = Vec::new();
+    for task in tasks {
+        slugs.push(task.await??.slug_in("en").unwrap_or_default());
+    }
+    slugs.sort();
+    assert_eq!(slugs, ["blue-mug", "blue-mug-2"]);
     Ok(())
 }

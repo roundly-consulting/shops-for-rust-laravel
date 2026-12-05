@@ -30,8 +30,13 @@
 //! `kept()` themselves; add it to your own queries. `trash()` soft-deletes, `delete()` deletes for
 //! good.
 //!
-//! **The current shop** ([`CurrentShop`]) lives in the request's context: it fills a new shop-owned
-//! row's `shop_id` and never travels into a queued job.
+//! **The current shop** ([`CurrentShop`]) lives in the request's context: it fills a new product's,
+//! category's, cart's, order's or order line's `shop_id` (never a tax rate's) and never travels
+//! into a queued job.
+
+// The charge's settlement nests the status machine's async blocks deep enough to pass rustc
+// 1.99's default query depth.
+#![recursion_limit = "256"]
 
 use laravel::container::Inject;
 
@@ -66,7 +71,7 @@ mod translations;
 pub use address::{Address, AddressBook, OrderAddresses};
 pub use config::{ShopsConfig, TAX_RATE_DEFAULTS, VERIFIED_PURCHASES_DATABASE, VERIFIED_PURCHASES_NULL};
 pub use contract::ShopsApi;
-pub use current_shop::CurrentShop;
+pub use current_shop::{CurrentShop, CurrentShopHandle};
 pub use data::PlaceOrderData;
 pub use discounts::{CouponPackageDiscountResolver, DiscountResolver, DiscountResult};
 pub use enums::{PriceType, Status, StockReason};

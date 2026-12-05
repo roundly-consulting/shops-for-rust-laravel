@@ -7,7 +7,8 @@ use crate::models::Order;
 
 /// With `SHOPS_REFUND_TO_STORE_CREDIT`, grants a refunded order's final price back to its
 /// creditable buyer's store-credit bucket. A bucket not denominated in the order's currency is
-/// skipped with a warning: the refund has happened, and this must not fail it.
+/// skipped with a warning: the refund goes through without it. It runs inside the refund's
+/// transaction, so any other failure rolls the refund back and leaves it to retry.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct GrantStoreCreditOnRefund;
 
