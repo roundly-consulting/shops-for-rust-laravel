@@ -21,27 +21,14 @@ pub(crate) fn money(key: &str, amount: &Decimal, currency: &str) -> Result<Money
 
 /// A host model's morph name and integer key, as the open `{type}_type` / `{type}_id` columns
 /// store them. A string key must spell the integer canonically (`"5"`): `"05"`, `" 5"` or `"+5"`
-/// would alias key 5, so they are refused.
+/// would alias key 5, so they are refused (`ModelRef::int_key`).
 pub(crate) fn morph(
     model: &package_toolkit_for_rust_laravel::reference::ModelRef,
 ) -> Result<(String, i64), ShopsError> {
-    use package_toolkit_for_rust_laravel::reference::RefKey;
-
-    match &model.id {
-        RefKey::Int(id) => Ok((model.kind.clone(), *id)),
-        RefKey::String(text) => canonical_key(text)
-            .map(|id| (model.kind.clone(), id))
-            .ok_or_else(|| ShopsError::UnsupportedKey(model.clone())),
-    }
-}
-
-/// The integer a key string spells, only when it is the integer's canonical form.
-fn canonical_key(raw: &str) -> Option<i64> {
-    if raw.is_empty() || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    let key: i64 = raw.parse().ok()?;
-    (key.to_string() == raw).then_some(key)
+    model
+        .int_key()
+        .map(|id| (model.kind.clone(), id))
+        .ok_or_else(|| ShopsError::UnsupportedKey(model.clone()))
 }
 
 /// The money library's currency-mismatch error between `expected` and `given` (the PHP

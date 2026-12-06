@@ -18,3 +18,15 @@ fn the_manifest_keeps_the_package_rules() {
 fn the_manager_reaches_every_action() {
     testing_for_rust_laravel::api::assert_manager_reaches_every_action(DIR, 11);
 }
+
+#[tokio::test]
+async fn outside_an_application_the_api_is_an_error_not_a_panic() {
+    let error = shops_for_rust_laravel::shops()
+        .await
+        .err()
+        .unwrap_or_else(|| panic!("resolved without an app"));
+    assert!(
+        error.to_string().contains("needs a running Laravel Rust application"),
+        "{error}"
+    );
+}

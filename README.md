@@ -31,7 +31,19 @@ Requires Rust 1.99 and Laravel Rust 0.2.
 
 ```bash
 cargo add shops-for-rust-laravel
+cargo add money-for-rust-laravel
+cargo add media-library-for-rust-laravel
+cargo add sluggable-for-rust-laravel
+cargo add attributes-for-rust-laravel
+cargo add coupons-for-rust-laravel
+cargo add credits-for-rust-laravel
+cargo add addresses-for-rust-laravel
+cargo add reviews-for-rust-laravel
 ```
+
+The companion crates are direct dependencies because you register their providers. Your app's own
+`laravel-rust` driver feature (`database-postgres`, `database-mysql` or `database-sqlite`) completes
+the build; the crate's driver features are for its standalone builds, tests and docs.rs only.
 
 Register the providers it builds on, then its own (catalog images live in the media library):
 
