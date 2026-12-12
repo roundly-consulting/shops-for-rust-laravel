@@ -353,10 +353,14 @@ async fn images_fall_back_to_the_original_and_to_nothing(app: Application) -> la
     Ok(())
 }
 
+#[cfg(not(any(feature = "uuid-keys", feature = "ulid-keys")))]
 fn verifying() -> Application {
     common::create_with(&[("SHOPS_VERIFIED_PURCHASE_RESOLVER", "database")])
 }
 
+// Reviews key the (integer) product and the customer author with one type, so a string-keyed
+// customer can't review in these builds.
+#[cfg(not(any(feature = "uuid-keys", feature = "ulid-keys")))]
 #[laravel::test(app = common::create)]
 async fn reviews_are_unverified_with_the_null_resolver(app: Application) -> laravel::Result<()> {
     let _ = &app;
@@ -373,6 +377,9 @@ async fn reviews_are_unverified_with_the_null_resolver(app: Application) -> lara
     Ok(())
 }
 
+// Reviews key the (integer) product and the customer author with one type, so a string-keyed
+// customer can't review in these builds.
+#[cfg(not(any(feature = "uuid-keys", feature = "ulid-keys")))]
 #[laravel::test(app = verifying)]
 async fn reviews_of_bought_products_are_verified(app: Application) -> laravel::Result<()> {
     let _ = &app;

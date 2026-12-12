@@ -16,7 +16,16 @@ async fn the_test_application_boots() {
 #[laravel::test]
 async fn junk_settings_stop_the_boot() {
     for (key, value, named) in [
-        ("SHOPS_KEY_TYPE", "uuid", "shops.key_type"),
+        (
+            "SHOPS_KEY_TYPE",
+            if shops_for_rust_laravel::host_key_type() == "uuid" {
+                "ulid"
+            } else {
+                "uuid"
+            },
+            "shops.key_type",
+        ),
+        ("SHOPS_KEY_TYPE", "int", "shops.key_type"),
         ("SHOPS_PRICE_TYPE", "grossy", "shops.pricing.price_type"),
         ("SHOPS_TAX_RATE", "abc", "shops.tax_classes.standard"),
         ("SHOPS_TAX_RATE", "101", "shops.tax_classes.standard"),
@@ -69,7 +78,11 @@ fn the_defaults_hold_outside_an_application() {
     assert_eq!(config.store_credit_bucket(), "store_credit");
     assert_eq!(config.media_disk(), None);
     assert!(!config.is_creditable("customer"));
-    assert!(config.validate().is_ok());
+    // The default key type is `bigint`, so a uuid / ulid build needs `SHOPS_KEY_TYPE`.
+    assert_eq!(
+        config.validate().is_ok(),
+        shops_for_rust_laravel::host_key_type() == "bigint"
+    );
     let rates = config.tax_rates().expect("rates");
     assert_eq!(rates.first(), Some(&("standard".to_owned(), 20)));
     assert_eq!(

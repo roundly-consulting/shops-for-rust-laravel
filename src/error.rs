@@ -114,9 +114,10 @@ pub enum ShopsError {
         key: i64,
     },
 
-    /// A host model reference whose key isn't an integer: the customer / owner / reference
-    /// columns hold integer keys (`SHOPS_KEY_TYPE=bigint`).
-    #[error("Only integer model keys are supported, [{}#{}] given.", .0.kind, .0.id)]
+    /// A host model reference whose key the customer / owner / reference columns don't hold in
+    /// its canonical spelling: [`HostKey`](crate::HostKey)s (integers, or UUIDs / ULIDs with the
+    /// `uuid-keys` / `ulid-keys` feature, `SHOPS_KEY_TYPE`).
+    #[error("Only {} model keys are supported, [{}#{}] given.", crate::keys::described(), .0.kind, .0.id)]
     #[status(422)]
     UnsupportedKey(ModelRef),
 

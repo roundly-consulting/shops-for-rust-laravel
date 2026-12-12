@@ -32,8 +32,8 @@ pub struct Order {
     pub coupon_id: Option<i64>,
     /// The customer's morph name.
     pub customer_type: Option<String>,
-    /// The customer's key.
-    pub customer_id: Option<i64>,
+    /// The customer's key ([`HostKey`](crate::HostKey)).
+    pub customer_id: Option<crate::HostKey>,
     /// The human-readable number (from the bound [`NumberGenerator`](crate::NumberGenerator)
     /// when not given).
     #[default]
@@ -151,7 +151,7 @@ impl Order {
         Self::shop_id.eq(Some(shop))
     }
 
-    /// Placed by `customer` (none for a non-integer key: the columns hold integer keys).
+    /// Placed by `customer` (none for a key this build doesn't store, [`HostKey`](crate::HostKey)).
     #[must_use]
     pub fn for_customer(customer: &ModelRef) -> Condition {
         match crate::support::morph(customer) {
@@ -242,8 +242,8 @@ impl Order {
     /// The customer, when it has one.
     #[must_use]
     pub fn customer(&self) -> Option<ModelRef> {
-        match (&self.customer_type, self.customer_id) {
-            (Some(kind), Some(id)) => Some(ModelRef::new(kind.clone(), RefKey::Int(id))),
+        match (&self.customer_type, &self.customer_id) {
+            (Some(kind), Some(id)) => Some(ModelRef::new(kind.clone(), crate::keys::to_ref(id))),
             _ => None,
         }
     }

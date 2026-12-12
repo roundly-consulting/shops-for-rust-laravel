@@ -56,7 +56,7 @@ impl AdjustStock {
             // The ledger's `quantity` (and the stock columns) are 32-bit integers.
             return Err(ShopsError::delta_out_of_range(delta));
         }
-        let reference = reference.map(crate::support::morph).transpose()?;
+        let reference = reference.map(crate::support::reference).transpose()?;
         transaction(async || {
             let mut locked = ProductVariant::query()
                 .filter(ProductVariant::id.eq(variant.id) & ProductVariant::kept())

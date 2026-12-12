@@ -94,7 +94,11 @@ impl PlaceOrder {
 
 /// Inserts the order; a generated number that lost a unique race is generated again, each try in
 /// a savepoint so a refused insert never poisons the checkout.
-async fn insert(cart: &Cart, data: &PlaceOrderData, customer: Option<(String, i64)>) -> Result<Order, ShopsError> {
+async fn insert(
+    cart: &Cart,
+    data: &PlaceOrderData,
+    customer: Option<(String, crate::HostKey)>,
+) -> Result<Order, ShopsError> {
     let (customer_type, customer_id) = customer.unzip();
     let mut attempt = 1;
     loop {

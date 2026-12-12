@@ -19,14 +19,23 @@ pub(crate) fn money(key: &str, amount: &Decimal, currency: &str) -> Result<Money
     }
 }
 
-/// A host model's morph name and integer key, as the open `{type}_type` / `{type}_id` columns
-/// store them. A string key must spell the integer canonically (`"5"`): `"05"`, `" 5"` or `"+5"`
-/// would alias key 5, so they are refused (`ModelRef::int_key`).
+/// A host model's morph name and key ([`HostKey`](crate::HostKey)), as the `customer` / `owner`
+/// columns store them. Only the key's canonical spelling counts (`"5"`, a lowercase UUID, an
+/// uppercase ULID): `"05"`, `" 5"` or `"+5"` would alias key 5, so they are refused.
 pub(crate) fn morph(
     model: &package_toolkit_for_rust_laravel::reference::ModelRef,
-) -> Result<(String, i64), ShopsError> {
-    model
-        .int_key()
+) -> Result<(String, crate::HostKey), ShopsError> {
+    crate::keys::parse(&model.id)
+        .map(|id| (model.kind.clone(), id))
+        .ok_or_else(|| ShopsError::UnsupportedKey(model.clone()))
+}
+
+/// A stock reference's morph name and key ([`ReferenceKey`](crate::ReferenceKey)): a host model
+/// or the shop's own order, canonical spellings only.
+pub(crate) fn reference(
+    model: &package_toolkit_for_rust_laravel::reference::ModelRef,
+) -> Result<(String, crate::ReferenceKey), ShopsError> {
+    crate::keys::reference(&model.id)
         .map(|id| (model.kind.clone(), id))
         .ok_or_else(|| ShopsError::UnsupportedKey(model.clone()))
 }

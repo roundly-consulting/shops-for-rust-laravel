@@ -52,6 +52,7 @@ mod error;
 pub mod events;
 mod fake;
 mod handles;
+mod keys;
 mod listeners;
 mod manager;
 mod media;
@@ -78,6 +79,7 @@ pub use enums::{PriceType, Status, StockReason};
 pub use error::ShopsError;
 pub use fake::{AdjustedStock, CartChange, ChargedOrder, PlacedOrder, ShopsFake};
 pub use handles::{CartHandle, CouponsHandle, InventoryHandle, OrderHandle};
+pub use keys::{HostKey, ReferenceKey, host_key_type};
 pub use manager::ShopsManager;
 pub use media::CATALOG_IMAGE_MIME_TYPES;
 pub use models::{

@@ -29,7 +29,7 @@ pub const DIR: &str = env!("CARGO_MANIFEST_DIR");
 /// store credit.
 #[model(table = "customers", morph = "customer")]
 pub struct Customer {
-    pub id: i64,
+    pub id: shops_for_rust_laravel::HostKey,
     pub name: Option<String>,
     pub created_at: Option<laravel::time::Timestamp>,
     pub updated_at: Option<laravel::time::Timestamp>,
@@ -75,6 +75,15 @@ pub fn environment(envs: &[(&str, &str)]) -> Vec<(String, String)> {
         ("REVIEWS_PHOTOS_ENABLED".to_owned(), "false".to_owned()),
         ("MEDIA_RESPONSIVE_WIDTHS".to_owned(), "320,640".to_owned()),
     ];
+    // The customer key type this build stores, on shops and on the crates its customers reach.
+    for key in [
+        "SHOPS_KEY_TYPE",
+        "CREDITS_KEY_TYPE",
+        "ADDRESSES_KEY_TYPE",
+        "COUPONS_KEY_TYPE",
+    ] {
+        all.push((key.to_owned(), shops_for_rust_laravel::host_key_type().to_owned()));
+    }
     all.extend(envs.iter().map(|(key, value)| ((*key).to_owned(), (*value).to_owned())));
     all
 }

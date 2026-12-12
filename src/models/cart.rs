@@ -2,7 +2,7 @@ use laravel::db::{Condition, col};
 use laravel::model::{Draft, Faker, Hooks, IntoCreate, create, factory, model, update};
 use laravel::time::Timestamp;
 use money_for_rust_laravel::{Currency, Money};
-use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
+use package_toolkit_for_rust_laravel::reference::ModelRef;
 
 use crate::error::ShopsError;
 use crate::models::{CartItem, ProductVariant, Shop, now};
@@ -21,8 +21,8 @@ pub struct Cart {
     pub shop_id: Option<i64>,
     /// The owner's morph name.
     pub owner_type: Option<String>,
-    /// The owner's key.
-    pub owner_id: Option<i64>,
+    /// The owner's key ([`HostKey`](crate::HostKey)).
+    pub owner_id: Option<crate::HostKey>,
     /// A guest cart's token.
     pub token: Option<String>,
     /// The currency every line is priced in.
@@ -69,8 +69,8 @@ impl Cart {
     /// The owner, when it has one.
     #[must_use]
     pub fn owner(&self) -> Option<ModelRef> {
-        match (&self.owner_type, self.owner_id) {
-            (Some(kind), Some(id)) => Some(ModelRef::new(kind.clone(), RefKey::Int(id))),
+        match (&self.owner_type, &self.owner_id) {
+            (Some(kind), Some(id)) => Some(ModelRef::new(kind.clone(), crate::keys::to_ref(id))),
             _ => None,
         }
     }
@@ -85,7 +85,7 @@ impl Cart {
     ///
     /// # Errors
     ///
-    /// [`ShopsError::UnsupportedKey`] for a non-integer key, or a database error.
+    /// [`ShopsError::UnsupportedKey`] for a key this build doesn't store, or a database error.
     pub async fn set_owner(&self, owner: &ModelRef) -> Result<Self, ShopsError> {
         let (owner_type, owner_id) = crate::support::morph(owner)?;
         let mut saved = self.clone();

@@ -1,6 +1,9 @@
 //! Every model's factory and states, relations, soft deletes, and the reference parsing of host
 //! keys.
 
+// Integer customer keys: string-key builds run `string_keys.rs`.
+#![cfg(not(any(feature = "uuid-keys", feature = "ulid-keys")))]
+
 mod common;
 
 use laravel::testing::prelude::*;

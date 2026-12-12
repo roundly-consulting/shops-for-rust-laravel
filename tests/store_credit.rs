@@ -1,6 +1,9 @@
 //! Store credit: applied at charge time or by hand (capped), returned on cancel, granted on
 //! refund, and refused for an undenominated or foreign-currency bucket.
 
+// Integer customer keys: string-key builds run `string_keys.rs`.
+#![cfg(not(any(feature = "uuid-keys", feature = "ulid-keys")))]
+
 mod common;
 
 use credits_for_rust_laravel::credits_for;

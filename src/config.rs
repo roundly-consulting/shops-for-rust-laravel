@@ -35,8 +35,10 @@ pub struct ShopsConfig {
     #[env("SHOPS_RUN_MIGRATIONS", default = true)]
     pub run_migrations: bool,
 
-    /// The key type of the customer / owner / reference columns (`SHOPS_KEY_TYPE`): only
-    /// `bigint` is supported.
+    /// The key type of the customer / owner / reference columns (`SHOPS_KEY_TYPE`): `bigint`,
+    /// `uuid` or `ulid`, any case. The columns are typed at compile time, so it must be the type
+    /// this build stores ([`host_key_type`](crate::host_key_type)): `uuid` and `ulid` need the
+    /// `uuid-keys` / `ulid-keys` feature.
     #[env("SHOPS_KEY_TYPE", default = "bigint")]
     pub key_type: String,
 
@@ -180,10 +182,21 @@ impl ShopsConfig {
     ///
     /// # Errors
     ///
-    /// The first problem: a key type other than `bigint`, an unknown price type or resolver, a
+    /// The first problem: a key type other than the build's, an unknown price type or resolver, a
     /// junk tax rate, threshold, width or size.
     pub fn validate(&self) -> Result<(), ConfigError> {
-        ensure_one_of("shops.key_type", or(&self.key_type, "bigint"), &["bigint"])?;
+        let key_type = or(&self.key_type, "bigint").trim().to_ascii_lowercase();
+        ensure_one_of("shops.key_type", &key_type, &["bigint", "uuid", "ulid"])?;
+        let compiled = crate::host_key_type();
+        if key_type != compiled {
+            return Err(ConfigError::invalid(
+                "shops.key_type",
+                &key_type,
+                format!(
+                    "expected {compiled}, the type this build stores (enable the `uuid-keys` or `ulid-keys` feature for another)"
+                ),
+            ));
+        }
         self.resolved_price_type()?;
         self.tax_rates()?;
         self.resolved_low_stock_threshold()?;
@@ -441,9 +454,14 @@ mod tests {
         config.verified_purchase_resolver = "magic".into();
         assert!(config.validate().is_err());
         config.verified_purchase_resolver = "null".into();
-        config.key_type = "uuid".into();
+        let other = if crate::host_key_type() == "uuid" {
+            "ulid"
+        } else {
+            "uuid"
+        };
+        config.key_type = other.into();
         assert!(config.validate().is_err());
-        config.key_type = "bigint".into();
+        config.key_type = crate::host_key_type().to_uppercase();
         assert!(config.validate().is_ok());
         config.media_disk = Some(" s3 ".into());
         assert_eq!(config.media_disk().as_deref(), Some("s3"));

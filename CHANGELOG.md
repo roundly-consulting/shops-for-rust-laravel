@@ -25,6 +25,10 @@ All notable changes to `shops-for-rust-laravel` are documented in this file. The
   schema, pricing and scenario fixtures.
 - `ProductFactory::with_price` / `with_variant`, and `CurrentShopHandle` (what `shops().current()`
   returns) with `&self` methods.
+- UUID and ULID customer keys, as PHP's `shops.key_type`: the `uuid-keys` / `ulid-keys` features
+  (`HostKey`, also on credits, addresses and coupons); a stock reference is then a string morph
+  that holds a host key or the shop's own order key. A setting other than the build's type stops
+  the boot.
 
 ### Fixed
 

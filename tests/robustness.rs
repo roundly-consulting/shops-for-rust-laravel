@@ -2,6 +2,9 @@
 //! the commit, a charge whose settlement fails after the gateway took the money, foreign-currency
 //! discounts, line quantity guards, store-credit guards and the verified-purchase query.
 
+// Integer customer keys: string-key builds run `string_keys.rs`.
+#![cfg(not(any(feature = "uuid-keys", feature = "ulid-keys")))]
+
 mod common;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

@@ -8,7 +8,13 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         .create("carts", |table| {
             table.id();
             table.foreign_id("shop_id").nullable().references("shops").null_on_delete();
+            // `SHOPS_KEY_TYPE`: the `uuid-keys` / `ulid-keys` feature picks the key column.
+            #[cfg(not(any(feature = "uuid-keys", feature = "ulid-keys")))]
             table.nullable_morphs("owner");
+            #[cfg(feature = "uuid-keys")]
+            table.nullable_uuid_morphs("owner");
+            #[cfg(feature = "ulid-keys")]
+            table.nullable_ulid_morphs("owner");
             table.string("token").nullable().unique();
             table.currency_code("currency", false);
             table.string("coupon_code").nullable();

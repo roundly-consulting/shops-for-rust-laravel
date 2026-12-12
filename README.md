@@ -44,6 +44,11 @@ cargo add reviews-for-rust-laravel
 The companion crates are direct dependencies because you register their providers. Your app's own
 `laravel-rust` driver feature (`database-postgres`, `database-mysql` or `database-sqlite`) completes
 the build; the crate's driver features are for its standalone builds, tests and docs.rs only.
+Customers keyed by UUID or ULID (`SHOPS_KEY_TYPE`) enable a feature in `Cargo.toml`:
+
+```toml
+shops-for-rust-laravel = { version = "0.1", features = ["uuid-keys"] } # or "ulid-keys"
+```
 
 Register the providers it builds on, then its own (catalog images live in the media library):
 

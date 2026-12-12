@@ -1,7 +1,7 @@
 use laravel::db::{Condition, col};
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
-use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
+use package_toolkit_for_rust_laravel::reference::ModelRef;
 
 use crate::enums::StockReason;
 use crate::error::ShopsError;
@@ -23,8 +23,8 @@ pub struct StockAdjustment {
     pub reason: StockReason,
     /// The reference's morph name.
     pub reference_type: Option<String>,
-    /// The reference's key.
-    pub reference_id: Option<i64>,
+    /// The reference's key ([`ReferenceKey`](crate::ReferenceKey)).
+    pub reference_id: Option<crate::ReferenceKey>,
     /// A note (a PO number, an RMA).
     pub note: Option<String>,
     /// Created.
@@ -49,8 +49,8 @@ impl StockAdjustment {
     /// The reference, when it has one.
     #[must_use]
     pub fn reference(&self) -> Option<ModelRef> {
-        match (&self.reference_type, self.reference_id) {
-            (Some(kind), Some(id)) => Some(ModelRef::new(kind.clone(), RefKey::Int(id))),
+        match (&self.reference_type, &self.reference_id) {
+            (Some(kind), Some(id)) => Some(ModelRef::new(kind.clone(), crate::keys::reference_ref(id))),
             _ => None,
         }
     }

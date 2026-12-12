@@ -289,7 +289,9 @@ impl InventoryHandle<'_> {
         note: Option<&str>,
     ) -> Result<StockAdjustment, ShopsError> {
         if let Some(reference) = reference.filter(|reference| reference.kind == "order") {
-            let (_, id) = crate::support::morph(reference)?;
+            let id = reference
+                .int_key()
+                .ok_or_else(|| ShopsError::UnsupportedKey(reference.clone()))?;
             let order = Order::query().filter(Order::id.eq(id) & Order::kept()).first().await?;
             let held = match &order {
                 Some(order) => {

@@ -53,6 +53,20 @@ mysql = [
     "reviews-for-rust-laravel/mysql",
     "sluggable-for-rust-laravel/mysql",
 ]
+## Customers, cart owners and stock references keyed by UUID (`SHOPS_KEY_TYPE=uuid`) instead of an
+## integer. Customer keys flow into store credit, saved addresses and coupon redemptions, so the
+## same feature is on there.
+uuid-keys = [
+    "addresses-for-rust-laravel/uuid-keys",
+    "coupons-for-rust-laravel/uuid-keys",
+    "credits-for-rust-laravel/uuid-keys",
+]
+## The same keyed by ULID (`SHOPS_KEY_TYPE=ulid`).
+ulid-keys = [
+    "addresses-for-rust-laravel/ulid-keys",
+    "coupons-for-rust-laravel/ulid-keys",
+    "credits-for-rust-laravel/ulid-keys",
+]
 
 [package.metadata.docs.rs]
 features = ["sqlite"]

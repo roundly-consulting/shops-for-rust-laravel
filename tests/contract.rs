@@ -34,27 +34,42 @@ async fn the_schema_matches_the_php_twin(app: Application) -> laravel::Result<()
     if !common::on_sqlite() {
         return Ok(());
     }
-    testing_for_rust_laravel::schema::assert_matches_golden(
-        common::DIR,
-        "contract/schema.sqlite.json",
-        &[
-            "shops",
-            "products",
-            "product_categories",
-            "category_product",
-            "product_options",
-            "product_option_values",
-            "product_variants",
-            "product_variant_option_value",
-            "stock_adjustments",
-            "carts",
-            "cart_items",
-            "orders",
-            "order_items",
-            "tax_rates",
-        ],
-    )
-    .await
+    let tables = &[
+        "shops",
+        "products",
+        "product_categories",
+        "category_product",
+        "product_options",
+        "product_option_values",
+        "product_variants",
+        "product_variant_option_value",
+        "stock_adjustments",
+        "carts",
+        "cart_items",
+        "orders",
+        "order_items",
+        "tax_rates",
+    ];
+    let actual = testing_for_rust_laravel::schema::dump(tables).await?;
+    // PHP generates the golden on bigint keys. A uuid / ulid build retypes the customer and owner
+    // morphs (`uuidMorphs` / `ulidMorphs`) and makes the stock reference a string morph; all three
+    // are `varchar` on SQLite.
+    let mut expected = testing_for_rust_laravel::goldens::json(common::DIR, "contract/schema.sqlite.json");
+    if shops_for_rust_laravel::host_key_type() != "bigint" {
+        for (table, name) in [
+            ("orders", "customer_id"),
+            ("carts", "owner_id"),
+            ("stock_adjustments", "reference_id"),
+        ] {
+            for column in expected[table]["columns"].as_array_mut().into_iter().flatten() {
+                if column["name"] == name {
+                    column["type"] = Value::from("varchar");
+                }
+            }
+        }
+    }
+    assert_eq!(actual, expected, "schema differs from the golden");
+    Ok(())
 }
 
 /// The scenario's carrier: 4.90 to Germany, 9.90 elsewhere.
