@@ -48,3 +48,6 @@ All notable changes to `shops-for-rust-laravel` are documented in this file. The
   current (`get()` clears the binding), as in PHP.
 - Store credit for an order without a buyer is `StoreCreditNoBuyer` (422, naming the order
   number), not a 404 for a `customer` keyed by the order id.
+- A return against a trashed order checks that order's lines (as PHP does) instead of refusing
+  it; an order reference that doesn't exist is `NotFound` rather than a `ForeignItem` message
+  showing its key as an order number.

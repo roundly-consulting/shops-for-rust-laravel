@@ -281,7 +281,8 @@ impl InventoryHandle<'_> {
     /// # Errors
     ///
     /// [`ShopsError::ForeignItem`] when a referenced order never held the variant,
-    /// [`ShopsError::InvalidQuantity`] when the quantity is not positive.
+    /// [`ShopsError::NotFound`] when it doesn't exist, [`ShopsError::InvalidQuantity`] when the
+    /// quantity is not positive.
     pub async fn returned(
         &self,
         quantity: i64,
@@ -292,23 +293,23 @@ impl InventoryHandle<'_> {
             let id = reference
                 .int_key()
                 .ok_or_else(|| ShopsError::UnsupportedKey(reference.clone()))?;
-            let order = Order::query().filter(Order::id.eq(id) & Order::kept()).first().await?;
-            let held = match &order {
-                Some(order) => {
-                    OrderItem::query()
-                        .filter(
-                            OrderItem::order_id.eq(order.id)
-                                & OrderItem::product_variant_id.eq(Some(self.variant.id))
-                                & OrderItem::kept(),
-                        )
-                        .exists()
-                        .await?
-                }
-                None => false,
+            // A trashed order still answers for its lines, as PHP checks the order it is given.
+            let Some(order) = Order::query().filter(Order::id.eq(id)).first().await? else {
+                return Err(ShopsError::NotFound {
+                    model: "order",
+                    key: id,
+                });
             };
+            let held = OrderItem::query()
+                .filter(
+                    OrderItem::order_id.eq(order.id)
+                        & OrderItem::product_variant_id.eq(Some(self.variant.id))
+                        & OrderItem::kept(),
+                )
+                .exists()
+                .await?;
             if !held {
-                let number = order.map_or_else(|| id.to_string(), |order| order.number);
-                return Err(ShopsError::not_on_order(&self.variant.sku, &number));
+                return Err(ShopsError::not_on_order(&self.variant.sku, &order.number));
             }
         }
         self.api
