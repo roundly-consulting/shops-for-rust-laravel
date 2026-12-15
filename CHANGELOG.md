@@ -43,3 +43,6 @@ All notable changes to `shops-for-rust-laravel` are documented in this file. The
 - Store credit applies only to a New or InProgress order of a creditable buyer; a checkout
   discount in another currency is refused; stock stays within the 32-bit columns; host writes of
   a line quantity are checked; `"05"`-style keys are refused; verified purchases take one query.
+- `CurrentShop::run`/`run_id` bind per task: overlapping runs in one request (`join!`) each see
+  their own shop and leave the request's binding as it was. A trashed shop bound by id is not
+  current (`get()` clears the binding), as in PHP.

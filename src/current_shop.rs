@@ -31,7 +31,16 @@ impl Slot {
     }
 }
 
+tokio::task_local! {
+    /// The slot of the innermost [`CurrentShop::run`] on this task: overlapping runs in one
+    /// request (`join!`) each see their own shop, and the request's slot stays untouched.
+    static SCOPED: Arc<Slot>;
+}
+
 async fn slot() -> Option<Arc<Slot>> {
+    if let Ok(scoped) = SCOPED.try_with(Arc::clone) {
+        return Some(scoped);
+    }
     Context::current()?;
     Some(laravel::once(|| async { Arc::new(Slot::default()) }).await)
 }
@@ -74,11 +83,11 @@ impl CurrentShop {
             None => Ok(None),
             Some(Binding::Shop(shop)) => Ok(Some(*shop)),
             Some(Binding::Id(id)) => {
-                let shop = Shop::query().filter(Shop::id.eq(id)).first().await?;
-                if let Some(shop) = &shop
-                    && matches!(read().await, Some(Binding::Id(bound)) if bound == id)
-                {
-                    write(Some(Binding::Shop(Box::new(shop.clone())))).await;
+                // A trashed or deleted shop isn't current: the binding goes, as PHP's `find()`
+                // leaves it null.
+                let shop = Shop::query().filter(Shop::id.eq(id) & Shop::kept()).first().await?;
+                if matches!(read().await, Some(Binding::Id(bound)) if bound == id) {
+                    write(shop.clone().map(|shop| Binding::Shop(Box::new(shop)))).await;
                 }
                 Ok(shop)
             }
@@ -110,19 +119,12 @@ impl CurrentShop {
     }
 
     async fn scoped<F: Future>(binding: Binding, future: F) -> F::Output {
-        struct Restore(Arc<Slot>, Option<Binding>);
-        impl Drop for Restore {
-            fn drop(&mut self) {
-                self.0.write(self.1.take());
-            }
-        }
-
-        let Some(slot) = slot().await else {
+        if Context::current().is_none() {
             return future.await;
-        };
-        let _restore = Restore(slot.clone(), slot.read());
+        }
+        let slot = Arc::new(Slot::default());
         slot.write(Some(binding));
-        future.await
+        SCOPED.scope(slot, future).await
     }
 }
 
