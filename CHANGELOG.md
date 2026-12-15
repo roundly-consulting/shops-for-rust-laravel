@@ -46,3 +46,5 @@ All notable changes to `shops-for-rust-laravel` are documented in this file. The
 - `CurrentShop::run`/`run_id` bind per task: overlapping runs in one request (`join!`) each see
   their own shop and leave the request's binding as it was. A trashed shop bound by id is not
   current (`get()` clears the binding), as in PHP.
+- Store credit for an order without a buyer is `StoreCreditNoBuyer` (422, naming the order
+  number), not a 404 for a `customer` keyed by the order id.

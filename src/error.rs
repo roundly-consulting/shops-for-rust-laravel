@@ -104,6 +104,15 @@ pub enum ShopsError {
         customer: ModelRef,
     },
 
+    /// Store credit asked for an order without a buyer (a guest order): there is no balance to
+    /// take it from.
+    #[error("Order {number} has no buyer to take store credit from.")]
+    #[status(422)]
+    StoreCreditNoBuyer {
+        /// The order number.
+        number: String,
+    },
+
     /// A row the call needs is gone.
     #[error("No [{model}] with key [{key}].")]
     #[status(404)]

@@ -31,8 +31,8 @@ impl ApplyStoreCredit {
     /// [`ShopsError::IllegalStatusTransition`] for an order past `InProgress`,
     /// [`ShopsError::StoreCreditNotCreditable`] for a buyer not registered as creditable,
     /// [`ShopsError::StoreCreditAlreadyApplied`], [`ShopsError::StoreCreditBucketNotDenominated`],
-    /// [`ShopsError::StoreCreditCurrencyMismatch`], [`ShopsError::NotFound`] for an order without
-    /// a buyer, a money error for a cap in another currency.
+    /// [`ShopsError::StoreCreditCurrencyMismatch`], [`ShopsError::StoreCreditNoBuyer`] for an order
+    /// without a buyer, a money error for a cap in another currency.
     pub async fn execute(&self, order: &Order, amount: Option<&Money>) -> Result<Money, ShopsError> {
         if order.store_credit_applied_minor.is_some() {
             return Err(ShopsError::StoreCreditAlreadyApplied {
@@ -41,9 +41,8 @@ impl ApplyStoreCredit {
         }
         chargeable(order.status)?;
         let Some(customer) = order.customer() else {
-            return Err(ShopsError::NotFound {
-                model: "customer",
-                key: order.id,
+            return Err(ShopsError::StoreCreditNoBuyer {
+                number: order.number.clone(),
             });
         };
         if !creditable(Some(&customer)) {
