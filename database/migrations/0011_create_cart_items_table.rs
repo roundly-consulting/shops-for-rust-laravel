@@ -1,9 +1,9 @@
 //! Cart lines: the variant snapshot (name, sku, price, tax class) and the quantity.
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 use money_for_rust_laravel::{CurrencyColumn, MoneyBlueprint};
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("cart_items", |table| {
             table.id();

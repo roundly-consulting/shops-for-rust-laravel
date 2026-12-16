@@ -1,9 +1,9 @@
 //! Carts: an optional owner, a guest token, the currency and a coupon code.
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 use money_for_rust_laravel::{MoneyBlueprint};
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("carts", |table| {
             table.id();

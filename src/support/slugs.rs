@@ -32,11 +32,11 @@ pub(crate) fn max_length() -> usize {
 /// Creates one unique slug index per supported locale on `table.slug` (trashed rows keep their
 /// slug reserved), within `scope`: the PHP twin's `SlugIndexes::ensure(SlugIndexSpec::localeMap(..))`.
 pub(crate) async fn ensure_indexes(
-    tx: &mut laravel::db::AnyTransaction<'_>,
+    tx: &mut laravel::db::Transaction<'_>,
     table: &str,
     scope: Vec<String>,
 ) -> laravel::Result<()> {
-    use laravel::db::sqlx::AssertSqlSafe;
+    use laravel::db::AssertSqlSafe;
     use sluggable_for_rust_laravel::{Engine, SlugIndexSpec, SlugStorage, plan};
 
     let spec = SlugIndexSpec {

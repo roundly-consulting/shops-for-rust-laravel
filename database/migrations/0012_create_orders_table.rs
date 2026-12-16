@@ -1,10 +1,10 @@
 //! Orders: the number, status, currency and price-type snapshots, the discount, shipping and
 //! store-credit snapshots, the addresses and the status timestamps.
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 use money_for_rust_laravel::{CurrencyColumn, MoneyBlueprint};
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("orders", |table| {
             table.id();

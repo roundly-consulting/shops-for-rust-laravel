@@ -38,6 +38,12 @@ pub struct Category {
     pub deleted_at: Option<Timestamp>,
 }
 
+/// Soft-deleted (PHP `SoftDeletes`): the sluggable, attributes and reviews crates hide a trashed
+/// row where PHP's scope would.
+impl package_toolkit_for_rust_laravel::database::SoftDeletable for Category {
+    const DELETED_AT: Option<&'static str> = Some("deleted_at");
+}
+
 impl Sluggable for Category {
     fn slug_options() -> SlugOptions<Self> {
         let config = ShopsConfig::current();

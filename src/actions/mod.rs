@@ -44,10 +44,12 @@ use crate::error::{ShopsError, framework};
 /// an error would invite a retry that books it twice.
 pub(crate) async fn transaction<T>(work: impl AsyncFnOnce() -> Result<T, ShopsError>) -> Result<T, ShopsError> {
     let mut value = None;
-    let outcome = db::transaction(async |_tx| {
+    // Boxed once here: 0.3's transaction futures are large enough to trip `large_futures` at
+    // every action that awaits this helper.
+    let outcome = Box::pin(db::transaction(async |_tx| {
         value = Some(work().await.map_err(framework)?);
         Ok(())
-    })
+    }))
     .await;
     committed(outcome, value)
 }

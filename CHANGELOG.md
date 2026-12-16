@@ -29,6 +29,10 @@ All notable changes to `shops-for-rust-laravel` are documented in this file. The
   (`HostKey`, also on credits, addresses and coupons); a stock reference is then a string morph
   that holds a host key or the shop's own order key. A setting other than the build's type stops
   the boot.
+- Builds on Laravel Rust 0.3 (`laravel-rust = "0.3"`); migrations take 0.3's `Transaction`.
+  `Shop`, `Product` and `Category` implement the toolkit's `SoftDeletable` (`deleted_at`), which
+  sluggable and attributes now require, so both hide a trashed row where PHP's `SoftDeletes` scope
+  does.
 
 ### Fixed
 

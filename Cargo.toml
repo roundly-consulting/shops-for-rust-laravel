@@ -72,7 +72,7 @@ ulid-keys = [
 features = ["sqlite"]
 
 [dependencies]
-laravel-rust = { version = "0.2", default-features = false, features = ["database"] }
+laravel-rust = { version = "0.3", default-features = false, features = ["database"] }
 package-toolkit-for-rust-laravel = { version = "0.1", path = "../package-toolkit-for-rust-laravel", features = ["database"] }
 enums-for-rust-laravel = { version = "0.1", path = "../enums-for-rust-laravel" }
 addresses-for-rust-laravel = { version = "0.1", path = "../addresses-for-rust-laravel" }
@@ -90,7 +90,7 @@ tokio = { version = "1", features = ["rt"] }
 tracing = "0.1"
 
 [dev-dependencies]
-laravel-rust = { version = "0.2", default-features = false, features = ["database-sqlite"] }
+laravel-rust = { version = "0.3", default-features = false, features = ["database-sqlite"] }
 testing-for-rust-laravel = { version = "0.1", path = "../testing-for-rust-laravel", features = ["schema"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 futures-util = "0.3"
