@@ -80,10 +80,23 @@ async fn keys_this_build_does_not_store_are_refused(_app: Application) -> larave
     let recased = if host_key_type() == "uuid" {
         id.to_uppercase()
     } else {
-        let mut mixed = id.to_lowercase();
-        mixed.replace_range(0..1, &id[0..1].to_uppercase());
-        mixed.replace_range(25..26, &id[25..26].to_uppercase());
-        mixed
+        // Upper-case the first letter only: fixed positions may hold digits, which leaves the key
+        // in one case. A ULID with fewer than two letters can't be mixed; pad it instead.
+        let lower = id.to_lowercase();
+        let letters: Vec<usize> = lower
+            .char_indices()
+            .filter(|(_, c)| c.is_ascii_alphabetic())
+            .map(|(i, _)| i)
+            .collect();
+        if letters.len() < 2 {
+            format!("{lower} ")
+        } else {
+            let mut mixed = lower;
+            let at = letters[0];
+            let upper = mixed[at..=at].to_uppercase();
+            mixed.replace_range(at..=at, &upper);
+            mixed
+        }
     };
     let basket = cart().await?;
     for other in [
