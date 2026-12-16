@@ -1,5 +1,5 @@
-//! Store credit: applied at charge time or by hand (capped), returned on cancel, granted on
-//! refund, and refused for an undenominated or foreign-currency bucket.
+//! Store credit: applied at charge time or by hand (capped), returned on cancel and on every
+//! refund, granted on refund, and refused for an undenominated or foreign-currency bucket.
 
 // Integer customer keys: string-key builds run `string_keys.rs`.
 #![cfg(not(any(feature = "uuid-keys", feature = "ulid-keys")))]
@@ -18,6 +18,10 @@ fn crediting() -> Application {
         ("SHOPS_ALLOW_STORE_CREDIT", "true"),
         ("SHOPS_REFUND_TO_STORE_CREDIT", "true"),
     ])
+}
+
+fn refunds_off() -> Application {
+    common::create_with(&[("SHOPS_ALLOW_STORE_CREDIT", "true")])
 }
 
 fn other_bucket() -> Application {
@@ -264,5 +268,73 @@ async fn a_bucket_in_another_currency_is_refused_and_skipped_on_refund(app: Appl
     assert_eq!(item.order_id, order.id);
     order.refund().await?;
     assert_eq!(balance(&ada, "dollars").await?, 0);
+    Ok(())
+}
+
+#[laravel::test(app = refunds_off)]
+async fn a_refund_returns_applied_credit_with_store_credit_refunds_off(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let ada = buyer(200).await?;
+    let order = order_for(&ada, 500).await?;
+    assert_eq!(order.charge().await?.amount, eur(300));
+    assert_eq!(balance(&ada, "store_credit").await?, 0);
+    let refunded = order.reload().await?.refund().await?;
+    assert_eq!(refunded.status, Status::Refunded);
+    assert_eq!(refunded.store_credit_applied()?, None);
+    assert_eq!(order.reload().await?.store_credit_applied()?, None);
+    assert_eq!(balance(&ada, "store_credit").await?, 200);
+    Ok(())
+}
+
+#[laravel::test(app = refunds_off)]
+async fn a_fulfilled_order_paid_in_credit_gets_it_back_on_refund(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let ada = buyer(2000).await?;
+    let order = order_for(&ada, 500).await?;
+    order.charge().await?;
+    shops().await?.order(&order).fulfil().await?;
+    assert_eq!(balance(&ada, "store_credit").await?, 1500);
+    shops().await?.order(&order).refund().await?;
+    assert_eq!(balance(&ada, "store_credit").await?, 2000);
+    Ok(())
+}
+
+#[laravel::test(app = crediting)]
+async fn a_refund_grants_only_the_gateway_share_on_top_of_the_returned_credit(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let ada = buyer(200).await?;
+    let order = order_for(&ada, 500).await?;
+    order.charge().await?;
+    order.reload().await?.refund().await?;
+    // 200 returned from the order + the 300 the gateway took, granted as credit: the total, once.
+    assert_eq!(balance(&ada, "store_credit").await?, 500);
+    Ok(())
+}
+
+#[laravel::test(app = refunds_off)]
+async fn a_retried_refund_returns_the_credit_once(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let ada = buyer(200).await?;
+    // Loaded before the charge: it never saw the credit, but the refund reads it under the lock.
+    let stale = order_for(&ada, 500).await?;
+    stale.charge().await?;
+    stale.refund().await?;
+    assert_eq!(balance(&ada, "store_credit").await?, 200);
+    let error = stale.refund().await.expect_err("terminal");
+    assert!(matches!(error, ShopsError::IllegalStatusTransition { .. }), "{error:?}");
+    let error = stale.reload().await?.refund().await.expect_err("terminal");
+    assert!(matches!(error, ShopsError::IllegalStatusTransition { .. }), "{error:?}");
+    assert_eq!(balance(&ada, "store_credit").await?, 200);
+    Ok(())
+}
+
+#[laravel::test(app = refunds_off)]
+async fn a_refund_without_store_credit_leaves_the_balance_alone(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let ada = buyer(0).await?;
+    let order = order_for(&ada, 500).await?;
+    assert_eq!(order.charge().await?.amount, eur(500));
+    assert_eq!(order.reload().await?.refund().await?.status, Status::Refunded);
+    assert_eq!(balance(&ada, "store_credit").await?, 0);
     Ok(())
 }

@@ -1,4 +1,5 @@
 use credits_for_rust_laravel::credits_for;
+use money_for_rust_laravel::Money;
 
 use crate::actions::creditable;
 use crate::config::ShopsConfig;
@@ -6,7 +7,9 @@ use crate::error::ShopsError;
 use crate::models::Order;
 
 /// With `SHOPS_REFUND_TO_STORE_CREDIT`, grants a refunded order's final price back to its
-/// creditable buyer's store-credit bucket. A bucket not denominated in the order's currency is
+/// creditable buyer's store-credit bucket, less the store credit the refund already returned
+/// from the order (on every refund, the setting on or off), so the buyer gets the total back
+/// once and never the credit share twice. A bucket not denominated in the order's currency is
 /// skipped with a warning: the refund goes through without it. It runs inside the refund's
 /// transaction, so any other failure rolls the refund back and leaves it to retry.
 #[derive(Clone, Copy, Debug, Default)]
@@ -17,7 +20,7 @@ impl GrantStoreCreditOnRefund {
         Self
     }
 
-    pub(crate) async fn execute(&self, order: &Order) -> Result<(), ShopsError> {
+    pub(crate) async fn execute(&self, order: &Order, returned: Option<&Money>) -> Result<(), ShopsError> {
         let config = ShopsConfig::current();
         if !config.refund_to_store_credit {
             return Ok(());
@@ -25,7 +28,10 @@ impl GrantStoreCreditOnRefund {
         let Some(customer) = order.customer().filter(|customer| creditable(Some(customer))) else {
             return Ok(());
         };
-        let total = order.price().await?.final_price()?;
+        let mut total = order.price().await?.final_price()?;
+        if let Some(returned) = returned.filter(|returned| returned.currency() == total.currency()) {
+            total = total.subtract(returned)?;
+        }
         if !total.is_positive() {
             return Ok(());
         }

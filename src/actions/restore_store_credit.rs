@@ -10,7 +10,7 @@ use crate::models::Order;
 
 /// Hands the store credit applied to an order back to its buyer's bucket and clears it on the
 /// order. The amount is read under the order's row lock, so a stale copy returns exactly what is
-/// stored and a second call returns nothing. Canceling an order runs it. A buyer that is not
+/// stored and a second call returns nothing. Canceling or refunding an order runs it. A buyer that is not
 /// creditable keeps the amount on the order (logged) for a manual fix. The PHP
 /// `StoreCreditTender::restore`.
 #[derive(Clone, Copy, Debug, Default)]

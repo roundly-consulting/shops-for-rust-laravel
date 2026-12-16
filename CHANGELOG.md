@@ -16,8 +16,8 @@ All notable changes to `shops-for-rust-laravel` are documented in this file. The
   the `StockRanLow` crossing, under a row lock.
 - Carts, checkout (`PlaceOrder`: snapshots, reservation, coupon redemption, shipping quote, order
   numbers with a unique-race retry), the order status machine with its stamps and events,
-  charging through a `PaymentGateway`, and store credit (apply, return on cancel, grant on
-  refund).
+  charging through a `PaymentGateway`, and store credit (apply, return on cancel and on every
+  refund, grant the gateway's share on refund with `SHOPS_REFUND_TO_STORE_CREDIT`).
 - Gross and net pricing with per-line rounding, discounts spread over the lines and a VAT summary
   (`Price`), with config and database tax resolvers.
 - The `shops()` helper, `ShopsManager`, the cart / order / inventory / coupons handles, the

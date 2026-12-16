@@ -711,6 +711,41 @@ async fn guest_and_credit(out: &mut Out, world: &World, ada: &common::Customer) 
             "credit_balance": credit_balance(ada).await?,
         }),
     );
+
+    // A refund returns the store credit applied to the order and grants only the gateway's share
+    // on top (store-credit refunds on), so the buyer gets the total back once; a retry returns none.
+    credits_for(r(ada))
+        .bucket("store_credit")
+        .modify(400, None, None)
+        .await?;
+    let fourth = create!(Cart {
+        shop_id: Some(main.id),
+        currency: "EUR".to_owned()
+    })
+    .await?;
+    let fourth = fourth.set_owner(&r(ada)).await?;
+    api.cart(&fourth).add(sticker, 2).await?;
+    let refundable = api
+        .cart(&fourth)
+        .checkout(PlaceOrderData::new().shipping(address.clone()).shipping_cost(eur(250)))
+        .await?;
+    api.order(&refundable.reload().await?)
+        .apply_store_credit(Some(&eur(300)))
+        .await?;
+    let charged = api.order(&refundable.reload().await?).charge().await?;
+    let paid_balance = credit_balance(ada).await?;
+    refundable.reload().await?.refund().await?;
+    out.insert(
+        "credit_order_refunded".to_owned(),
+        json!({
+            "charged": money(&charged.amount),
+            "paid_balance": paid_balance,
+            "order": order_json(&refundable).await?,
+            "credit_balance": credit_balance(ada).await?,
+            "retry": error(refundable.reload().await?.refund().await),
+            "retried_balance": credit_balance(ada).await?,
+        }),
+    );
     Ok(second)
 }
 
