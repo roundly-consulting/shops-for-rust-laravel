@@ -76,10 +76,14 @@ async fn a_string_keyed_customer_checks_out_and_pays_with_store_credit(_app: App
 async fn keys_this_build_does_not_store_are_refused(_app: Application) -> laravel::Result<()> {
     let ada = common::customer("Ada").await?;
     let id = ada.id.to_string();
+    // Upper case is another UUID spelling; a ULID reads in either case, but not mixed.
     let recased = if host_key_type() == "uuid" {
         id.to_uppercase()
     } else {
-        id.to_lowercase()
+        let mut mixed = id.to_lowercase();
+        mixed.replace_range(0..1, &id[0..1].to_uppercase());
+        mixed.replace_range(25..26, &id[25..26].to_uppercase());
+        mixed
     };
     let basket = cart().await?;
     for other in [
@@ -141,4 +145,26 @@ async fn a_key_type_other_than_the_build_stores_stops_the_boot() {
         .err()
         .map_or_default(|error| error.to_string());
     assert_eq!(upper, "");
+}
+
+#[cfg(feature = "ulid-keys")]
+#[laravel::test(app = common::create)]
+async fn ulid_customers_are_stored_lower_case_and_read_in_either_case(_app: Application) -> laravel::Result<()> {
+    let ada = common::customer("Ada").await?;
+    // PHP's `HasUlids` spelling, so rows either twin wrote match on PostgreSQL and SQLite.
+    let lower = ada.id.to_string().to_ascii_lowercase();
+    let customers: Vec<String> = db::table("customers").select(["id"]).pluck("id").await?;
+    assert_eq!(customers, vec![lower.clone()]);
+    for spelling in [lower.clone(), lower.to_ascii_uppercase()] {
+        let named = ModelRef::new("customer", spelling.as_str());
+        let basket = cart().await?.set_owner(&named).await?;
+        assert_eq!(basket.owner(), Some(r(&ada)), "{spelling}");
+        let owners: Vec<String> = db::table("carts")
+            .filter(db::col("id").eq(basket.id))
+            .select(["owner_id"])
+            .pluck("owner_id")
+            .await?;
+        assert_eq!(owners, vec![lower.clone()], "{spelling}");
+    }
+    Ok(())
 }

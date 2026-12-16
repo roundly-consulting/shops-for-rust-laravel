@@ -33,6 +33,10 @@ All notable changes to `shops-for-rust-laravel` are documented in this file. The
   `Shop`, `Product` and `Category` implement the toolkit's `SoftDeletable` (`deleted_at`), which
   sluggable and attributes now require, so both hide a trashed row where PHP's `SoftDeletes` scope
   does.
+- With `ulid-keys`, `HostKey` is the toolkit's `LowerUlid`: customer, cart owner and stock reference
+  keys are bound and stored lower case, as PHP's `HasUlids` writes them, so rows the PHP twin wrote
+  match on PostgreSQL and SQLite. A ULID-keyed host model's key field is a `LowerUlid` now. A ULID
+  key reads in lower or upper case (it read upper case only); mixed case is still `UnsupportedKey`.
 
 ### Fixed
 

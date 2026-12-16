@@ -11,9 +11,11 @@ compile_error!("enable one of the `ulid-keys` and `uuid-keys` features, not both
 /// UUID with the `ulid-keys` / `uuid-keys` feature (`SHOPS_KEY_TYPE`).
 #[cfg(not(any(feature = "ulid-keys", feature = "uuid-keys")))]
 pub type HostKey = i64;
-/// A host model's key (the `ulid-keys` feature).
+/// A host model's key (the `ulid-keys` feature): the toolkit's
+/// [`LowerUlid`](package_toolkit_for_rust_laravel::ulid::LowerUlid), bound and stored lower case as
+/// PHP's `HasUlids` writes it.
 #[cfg(feature = "ulid-keys")]
-pub type HostKey = laravel::str::Ulid;
+pub type HostKey = package_toolkit_for_rust_laravel::ulid::LowerUlid;
 /// A host model's key (the `uuid-keys` feature).
 #[cfg(feature = "uuid-keys")]
 pub type HostKey = laravel::str::Uuid;
@@ -44,21 +46,30 @@ pub(crate) const fn described() -> &'static str {
 }
 
 /// `key` as this build's host key, only in its canonical spelling: an integer as `5` or `"5"`
-/// (never `"05"`, `"+5"`, `" 5"` or `"-5"`), a UUID in lowercase hyphenated form, a ULID in
-/// uppercase (what PHP stores). So one model never answers to many spellings.
+/// (never `"05"`, `"+5"`, `" 5"` or `"-5"`), a UUID in lowercase hyphenated form, a ULID all lower
+/// case (what PHP's `HasUlids` stores) or all upper case, never mixed. So one model never answers to
+/// many spellings.
 #[must_use]
 pub(crate) fn parse(key: &RefKey) -> Option<HostKey> {
     #[cfg(not(any(feature = "ulid-keys", feature = "uuid-keys")))]
     {
         key.as_int()
     }
-    #[cfg(any(feature = "ulid-keys", feature = "uuid-keys"))]
+    #[cfg(feature = "uuid-keys")]
     {
         let RefKey::String(text) = key else {
             return None;
         };
         let parsed: HostKey = text.parse().ok()?;
         (parsed.to_string() == *text).then_some(parsed)
+    }
+    // `LowerUlid` reads either case and refuses mixed case.
+    #[cfg(feature = "ulid-keys")]
+    {
+        let RefKey::String(text) = key else {
+            return None;
+        };
+        text.parse().ok()
     }
 }
 
@@ -145,10 +156,11 @@ mod tests {
     #[cfg(feature = "ulid-keys")]
     #[test]
     fn ulid_keys_are_canonical() {
-        let spelled = "01HZY3M5Q8V2N4K6R9T0W1X2Y3";
+        let spelled = "01hzy3m5q8v2n4k6r9t0w1x2y3";
         let parsed = parse(&RefKey::String(spelled.into()));
         assert_eq!(parsed.map(|id| id.to_string()).as_deref(), Some(spelled));
-        assert_eq!(parse(&RefKey::String(spelled.to_lowercase())), None);
+        assert_eq!(parse(&RefKey::String(spelled.to_uppercase())), parsed);
+        assert_eq!(parse(&RefKey::String("01Hzy3m5q8v2n4k6r9t0w1x2y3".into())), None);
         assert_eq!(parse(&RefKey::Int(5)), None);
         assert_eq!((host_key_type(), described()), ("ulid", "ULID"));
         assert_eq!(parsed.map(|id| to_ref(&id)), Some(RefKey::String(spelled.into())));
@@ -163,14 +175,17 @@ mod tests {
             let host = if host_key_type() == "uuid" {
                 "0193b6a2-6f1e-7c3a-9d2b-4c5e6f708192"
             } else {
-                "01HZY3M5Q8V2N4K6R9T0W1X2Y3"
+                "01hzy3m5q8v2n4k6r9t0w1x2y3"
             };
             let stored = reference(&RefKey::String(host.into())).expect("a host key");
             assert_eq!(reference_ref(&stored), RefKey::String(host.into()));
-            assert_eq!(
-                reference(&RefKey::String(host.to_ascii_lowercase().replace('-', ""))),
-                None
-            );
+            // A UUID without its hyphens, a ULID in mixed case: neither is canonical.
+            let other = if host_key_type() == "uuid" {
+                host.replace('-', "")
+            } else {
+                "01Hzy3m5q8v2n4k6r9t0w1x2y3".to_owned()
+            };
+            assert_eq!(reference(&RefKey::String(other)), None);
         }
     }
 }
