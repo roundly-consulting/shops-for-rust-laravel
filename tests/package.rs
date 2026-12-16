@@ -6,7 +6,10 @@ const DIR: &str = env!("CARGO_MANIFEST_DIR");
 fn runtime_dependencies_follow_the_policy() {
     // `image` (and its `simd-adler32`) arrive through media-library (catalog images); `rsa` (key
     // generation only, D10) through crypto, which attributes builds on.
-    testing_for_rust_laravel::deps::assert_runtime_deps_allowed(DIR, &["async-trait", "image", "simd-adler32", "rsa"]);
+    testing_for_rust_laravel::deps::assert_runtime_deps_allowed(
+        DIR,
+        &["sha3", "async-trait", "image", "simd-adler32", "rsa", "p384", "p521"],
+    );
 }
 
 #[test]
