@@ -73,16 +73,16 @@ features = ["sqlite"]
 
 [dependencies]
 laravel-rust = { version = "0.3", default-features = false, features = ["database"] }
-package-toolkit-for-rust-laravel = { version = "0.1", path = "../package-toolkit-for-rust-laravel", features = ["database"] }
-enums-for-rust-laravel = { version = "0.1", path = "../enums-for-rust-laravel" }
-addresses-for-rust-laravel = { version = "0.1", path = "../addresses-for-rust-laravel" }
-attributes-for-rust-laravel = { version = "0.1", path = "../attributes-for-rust-laravel" }
-coupons-for-rust-laravel = { version = "0.1", path = "../coupons-for-rust-laravel" }
-credits-for-rust-laravel = { version = "0.1", path = "../credits-for-rust-laravel" }
-media-library-for-rust-laravel = { version = "0.1", path = "../media-library-for-rust-laravel" }
-money-for-rust-laravel = { version = "0.1", path = "../money-for-rust-laravel" }
-reviews-for-rust-laravel = { version = "0.1", path = "../reviews-for-rust-laravel" }
-sluggable-for-rust-laravel = { version = "0.1", path = "../sluggable-for-rust-laravel" }
+package-toolkit-for-rust-laravel = { version = "0.1", features = ["database"] }
+enums-for-rust-laravel = { version = "0.1" }
+addresses-for-rust-laravel = { version = "0.1" }
+attributes-for-rust-laravel = { version = "0.1" }
+coupons-for-rust-laravel = { version = "0.1" }
+credits-for-rust-laravel = { version = "0.1" }
+media-library-for-rust-laravel = { version = "0.1" }
+money-for-rust-laravel = { version = "0.1" }
+reviews-for-rust-laravel = { version = "0.1" }
+sluggable-for-rust-laravel = { version = "0.1" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
@@ -91,7 +91,7 @@ tracing = "0.1"
 
 [dev-dependencies]
 laravel-rust = { version = "0.3", default-features = false, features = ["database-sqlite"] }
-testing-for-rust-laravel = { version = "0.1", path = "../testing-for-rust-laravel", features = ["schema"] }
+testing-for-rust-laravel = { version = "0.1", features = ["schema"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 futures-util = "0.3"
 image = { version = "0.25", default-features = false, features = ["png"] }
