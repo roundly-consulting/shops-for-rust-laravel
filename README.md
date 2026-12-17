@@ -27,7 +27,7 @@ on the same tables and wire formats.
 
 ## Installation
 
-Requires Rust 1.99 and Laravel Rust 0.3.
+Requires Rust 1.99 and Laravel Rust 0.4.
 
 ```bash
 cargo add shops-for-rust-laravel
@@ -47,7 +47,7 @@ the build; the crate's driver features are for its standalone builds, tests and 
 Customers keyed by UUID or ULID (`SHOPS_KEY_TYPE`) enable a feature in `Cargo.toml`:
 
 ```toml
-shops-for-rust-laravel = { version = "0.1", features = ["uuid-keys"] } # or "ulid-keys"
+shops-for-rust-laravel = { version = "0.2", features = ["uuid-keys"] } # or "ulid-keys"
 ```
 
 Register the providers it builds on, then its own (catalog images live in the media library):

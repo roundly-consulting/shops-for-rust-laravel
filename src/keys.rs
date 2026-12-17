@@ -11,11 +11,10 @@ compile_error!("enable one of the `ulid-keys` and `uuid-keys` features, not both
 /// UUID with the `ulid-keys` / `uuid-keys` feature (`SHOPS_KEY_TYPE`).
 #[cfg(not(any(feature = "ulid-keys", feature = "uuid-keys")))]
 pub type HostKey = i64;
-/// A host model's key (the `ulid-keys` feature): the toolkit's
-/// [`LowerUlid`](package_toolkit_for_rust_laravel::ulid::LowerUlid), bound and stored lower case as
-/// PHP's `HasUlids` writes it.
+/// A host model's key (the `ulid-keys` feature): the framework's [`Ulid`](laravel::str::Ulid), bound
+/// and stored lower case as PHP's `HasUlids` writes it.
 #[cfg(feature = "ulid-keys")]
-pub type HostKey = package_toolkit_for_rust_laravel::ulid::LowerUlid;
+pub type HostKey = laravel::str::Ulid;
 /// A host model's key (the `uuid-keys` feature).
 #[cfg(feature = "uuid-keys")]
 pub type HostKey = laravel::str::Uuid;
@@ -63,13 +62,13 @@ pub(crate) fn parse(key: &RefKey) -> Option<HostKey> {
         let parsed: HostKey = text.parse().ok()?;
         (parsed.to_string() == *text).then_some(parsed)
     }
-    // `LowerUlid` reads either case and refuses mixed case.
+    // All lower or all upper case: `Ulid`'s own `FromStr` reads mixed case too.
     #[cfg(feature = "ulid-keys")]
     {
         let RefKey::String(text) = key else {
             return None;
         };
-        text.parse().ok()
+        package_toolkit_for_rust_laravel::ulid::parse_one_case(text)
     }
 }
 

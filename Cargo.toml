@@ -1,6 +1,6 @@
 [package]
 name = "shops-for-rust-laravel"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 description = "Shops for Laravel Rust: catalog, variants, carts, exact gross/net pricing, coupons, checkout, orders, stock and store credit."
@@ -72,17 +72,17 @@ ulid-keys = [
 features = ["sqlite"]
 
 [dependencies]
-laravel-rust = { version = "0.3", default-features = false, features = ["database"] }
-package-toolkit-for-rust-laravel = { version = "0.1", features = ["database"] }
-enums-for-rust-laravel = { version = "0.1" }
-addresses-for-rust-laravel = { version = "0.1" }
-attributes-for-rust-laravel = { version = "0.1" }
-coupons-for-rust-laravel = { version = "0.1" }
-credits-for-rust-laravel = { version = "0.1" }
-media-library-for-rust-laravel = { version = "0.1" }
-money-for-rust-laravel = { version = "0.1" }
-reviews-for-rust-laravel = { version = "0.1" }
-sluggable-for-rust-laravel = { version = "0.1" }
+laravel-rust = { version = "0.4", default-features = false, features = ["database"] }
+package-toolkit-for-rust-laravel = { version = "0.2", features = ["database"] }
+enums-for-rust-laravel = { version = "0.2" }
+addresses-for-rust-laravel = { version = "0.2" }
+attributes-for-rust-laravel = { version = "0.2" }
+coupons-for-rust-laravel = { version = "0.2" }
+credits-for-rust-laravel = { version = "0.2" }
+media-library-for-rust-laravel = { version = "0.2" }
+money-for-rust-laravel = { version = "0.2" }
+reviews-for-rust-laravel = { version = "0.2" }
+sluggable-for-rust-laravel = { version = "0.2" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
@@ -90,8 +90,8 @@ tokio = { version = "1", features = ["rt"] }
 tracing = "0.1"
 
 [dev-dependencies]
-laravel-rust = { version = "0.3", default-features = false, features = ["database-sqlite"] }
-testing-for-rust-laravel = { version = "0.1", features = ["schema"] }
+laravel-rust = { version = "0.4", default-features = false, features = ["database-sqlite"] }
+testing-for-rust-laravel = { version = "0.2", features = ["schema"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 futures-util = "0.3"
 image = { version = "0.25", default-features = false, features = ["png"] }
